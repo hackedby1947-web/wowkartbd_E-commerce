@@ -73,8 +73,8 @@ connectDB()
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:5174',
-  'https://www.royalcartx.com', // এই নতুন ভার্সেল লিঙ্কটি দিন
-  'https://admincartx.royalcartx.com',
+  'https://www.wowkartbd.com', // এই নতুন ভার্সেল লিঙ্কটি দিন
+  'https://admin.wowkartbd.com',
   
   
 
