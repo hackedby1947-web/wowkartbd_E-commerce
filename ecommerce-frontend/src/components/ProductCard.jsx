@@ -1,0 +1,77 @@
+import { Star } from "lucide-react";
+import { Link } from "react-router-dom";
+import toast from "react-hot-toast";
+import { useCart } from "../context/CartContext";
+import { thumbImage } from "../utils/imageOptimizer";
+
+export default function ProductCard({ prod, isPopular = false }) {
+  const { addToCart } = useCart();
+
+  const hasDiscount = prod.oldprice && prod.price && prod.oldprice > prod.price;
+  const discount = hasDiscount ? Math.round(((prod.oldprice - prod.price) / prod.oldprice) * 100) : 0;
+
+  const handleAdd = () => {
+    addToCart({
+      ...prod,
+      quantity: 1,
+      selectedColor: prod.colors?.[0],
+      selectedImage: prod.images?.[0],
+    });
+    toast.success("Cart-এ Add করা হয়েছে! 🛍️");
+  };
+
+  return (
+    <article className="flex flex-col bg-white rounded-2xl border border-[#F3E6DA] p-2.5 font-nova">
+      <Link to={`/product/${prod._id}`} className="block">
+        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-[#F4F1EE]">
+          <img
+            src={thumbImage(prod.images?.[0])}
+            alt={prod.title}
+            loading="lazy"
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute top-2 left-0 flex flex-col items-start gap-1">
+            {isPopular && (
+              <span className="bg-[#1B1B1B] text-white text-[10px] font-bold tracking-wide px-2 py-1 rounded-r-md">
+                POPULAR
+              </span>
+            )}
+            {hasDiscount && (
+              <span className="bg-[#F26A1B] text-white text-[10px] font-bold px-2 py-1 rounded-r-md">
+                -{discount}%
+              </span>
+            )}
+          </div>
+          {!prod.inStock && (
+            <span className="absolute bottom-2 left-2 bg-white/90 text-red-500 text-[10px] font-bold px-2 py-0.5 rounded">
+              Out of Stock
+            </span>
+          )}
+        </div>
+
+        <h3 className="mt-3 text-[13px] font-semibold text-[#1B1B1B] truncate" title={prod.title}>
+          {prod.title}
+        </h3>
+      </Link>
+
+      <div className="mt-1 flex items-center gap-1 text-[11px]">
+        <Star size={12} className="fill-[#F26A1B] text-[#F26A1B]" />
+        <span className="font-semibold text-[#1B1B1B]">{Number(prod.rating || 0).toFixed(1)}</span>
+        <span className="text-[#8A8178]">({prod.totalRatings || 0})</span>
+      </div>
+
+      <div className="mt-1.5 flex items-baseline gap-2">
+        <span className="text-[17px] font-bold text-[#F26A1B]">৳{prod.price}</span>
+        {hasDiscount && <span className="text-[11px] text-[#8A8178] line-through">৳{prod.oldprice}</span>}
+      </div>
+
+      <button
+        onClick={handleAdd}
+        disabled={!prod.inStock}
+        className="mt-3 w-full rounded-lg border border-[#F26A1B] text-[#F26A1B] text-[13px] font-semibold py-2 active:bg-orange-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        Add to Cart
+      </button>
+    </article>
+  );
+}
