@@ -7,7 +7,7 @@ import {
   Home, ShoppingCart, Package, Users, FileText, 
   Landmark, BarChart2, Megaphone, Tag, Store, 
   Smartphone, ShoppingBag, Settings, ChevronDown, PanelLeftClose, 
-  User, Tickets,
+  User, Tickets, Truck,
   MessageCircleCheck
 } from 'lucide-react';
 import api from "../api";
@@ -78,6 +78,7 @@ useEffect(() => {
     { name: 'Customers Messages', icon: MessageCircleCheck, key: 'messages' },
     { name: 'Tickets', icon: Tickets, key: 'tickets' },
     { name: 'Banners', icon: Smartphone, key: 'banners' },
+    { name: 'Delivery Fee', icon: Truck, key: 'deliveryfee' },
     { name: 'Shop', icon: ShoppingBag, key: 'shop' },
   ];
 

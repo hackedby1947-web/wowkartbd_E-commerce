@@ -1,6 +1,6 @@
 import express from "express"
 import { requestStock, getStockRequests } from "../controllers/stockRequestController.js";
-import { getProducts, getCategories, createProduct, updateProduct, updateProductStock, getTrendingProducts, 
+import { getProducts, getCategories, getDeliveryFlags, createProduct, updateProduct, updateProductStock, getTrendingProducts, 
   updateProductStatus, getProductById, addProductReview, getMyReviews } from "../controllers/productController.js"
 import upload from "../middleware/upload.js";
 import protect from "../middleware/authMiddleware.js";
@@ -8,6 +8,7 @@ const router = express.Router()
 
 router.get("/", getProducts)
 router.get("/categories", getCategories)
+router.get("/delivery-flags", getDeliveryFlags)
 
 
 //  images

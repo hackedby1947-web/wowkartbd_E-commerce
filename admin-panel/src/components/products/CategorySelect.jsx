@@ -3,7 +3,16 @@ import { ChevronDown } from "lucide-react";
 import api from "../../api";
 
 // প্রিসেট ক্যাটাগরি — এখানে নতুন কিছু যোগ করতে চাইলে শুধু এই লিস্টে নাম বসান
-export const PRESET_CATEGORIES = ["Speakers", "Watch", "Mobile", "Headphone", "Cooker"];
+// eslint-disable-next-line react-refresh/only-export-components
+export const PRESET_CATEGORIES = [
+  "Speakers",
+  "Watch",
+  "Mobile",
+  "Headphone",
+  "Cooker",
+  "Kitchen Accessories",
+  "Gadget",
+];
 const OTHER = "__other__";
 
 const dedupe = (list) => {
@@ -16,12 +25,6 @@ const dedupe = (list) => {
   });
 };
 
-/**
- * value    : চূড়ান্ত ক্যাটাগরি নাম (string)
- * onChange : (finalName: string) => void
- * "Other" সিলেক্ট করলে নিচে নাম লেখার ঘর আসে; যা লিখবেন সেটাই ক্যাটাগরির নাম হবে
- * আগে আপলোড করা ক্যাটাগরিগুলোও (DB থেকে) ড্রপডাউনে নিজে থেকে আসে
- */
 export default function CategorySelect({
   value,
   onChange,
@@ -35,22 +38,19 @@ export default function CategorySelect({
     api
       .get("/api/products/categories", { params: { all: true } })
       .then((res) => setExisting((res.data || []).map((c) => c.name)))
-      .catch(() => {}); // fail হলে শুধু প্রিসেট দেখাবে
+      .catch(() => {});
   }, []);
 
   const options = useMemo(() => {
-    const extra = dedupe([...existing, ...(value && !isOther ? [value] : [])]).filter(
-      (c) => !PRESET_CATEGORIES.some((p) => p.toLowerCase() === c.toLowerCase())
+    const extra = dedupe([
+      ...existing,
+      ...(value && !isOther ? [value] : []),
+    ]).filter(
+      (c) =>
+        !PRESET_CATEGORIES.some((p) => p.toLowerCase() === c.toLowerCase())
     );
     return [...PRESET_CATEGORIES, ...extra.sort((a, b) => a.localeCompare(b))];
   }, [existing, value, isOther]);
-
-  // Other এ লেখা নাম আগে থেকেই থাকলে (বা submit এর পর reset হলে) ড্রপডাউনে ফিরে যাবে
-  useEffect(() => {
-    if (isOther && value && options.some((o) => o.toLowerCase() === value.trim().toLowerCase())) {
-      setIsOther(false);
-    }
-  }, [isOther, value, options]);
 
   const handleSelect = (e) => {
     const v = e.target.value;
@@ -63,14 +63,19 @@ export default function CategorySelect({
     }
   };
 
-  // select এ কোন option দেখাবে — match করার সময় case ignore করা হয়
-  const matched = options.find((o) => o.toLowerCase() === (value || "").toLowerCase());
+  const matched = options.find(
+    (o) => o.toLowerCase() === (value || "").toLowerCase()
+  );
   const selectValue = isOther ? OTHER : matched || "";
 
   return (
     <div>
       <div className="relative">
-        <select value={selectValue} onChange={handleSelect} className={selectClass}>
+        <select
+          value={selectValue}
+          onChange={handleSelect}
+          className={selectClass}
+        >
           {!isOther && !matched && (
             <option value="" disabled>
               Select category

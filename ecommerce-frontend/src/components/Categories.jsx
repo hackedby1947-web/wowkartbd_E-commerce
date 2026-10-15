@@ -61,7 +61,7 @@
 
 
 //                 {/* Free Delivery Badge */}
-//                 {!prod.deliveryEnabled && (
+//                 {prod.deliveryEnabled === false && (
 //                   <div className="absolute bottom-0 left-0 right-0 bg-[#00A1DE] text-white flex items-center justify-center gap-2 py-1.5 px-2 rounded-t z-10 shadow-md">
 //                     <Truck size={16} className="text-white" />
 //                     <span className="text-xs font-bold uppercase tracking-wide">
@@ -199,7 +199,7 @@
 //                   )}
 
 //                   {/* Free Delivery Badge */}
-//                   {!prod.deliveryEnabled && (
+//                   {prod.deliveryEnabled === false && (
 //                     <div className="absolute bottom-0 left-0 right-0 bg-[#00A1DE] text-white flex items-center justify-center gap-2 py-1.5 px-2 rounded-t z-10 shadow-md">
 //                       <Truck size={16} className="text-white" />
 //                       <span className="text-xs font-bold uppercase tracking-wide">
@@ -341,7 +341,7 @@ export default function Categories() {
                     </span>
                   )}
 
-                  {!prod.deliveryEnabled && (
+                  {prod.deliveryEnabled === false && (
                     <div className="absolute bottom-0 left-0 right-0 bg-[#00A1DE] text-white flex items-center justify-center gap-2 py-1.5 px-2 rounded-t z-10 shadow-md">
                       <Truck size={16} />
                       <span className="text-xs font-bold uppercase">

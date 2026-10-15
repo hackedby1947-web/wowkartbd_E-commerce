@@ -171,7 +171,7 @@ export default function RelatedPage() {
               )}
 
               {/* Free Delivery */}
-              {!prod.deliveryEnabled && (
+              {prod.deliveryEnabled === false && (
                 <div className="absolute bottom-0 left-0 right-0 bg-[#00A1DE] text-white flex items-center justify-center gap-2 py-1.5 px-2 rounded-t z-10 shadow-md">
                   <Truck size={14} />
                   <span className="text-[10px] md:text-xs font-bold uppercase tracking-wide">

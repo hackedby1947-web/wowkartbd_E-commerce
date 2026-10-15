@@ -1,279 +1,10 @@
-// import { useState } from "react";
-// import { PackagePlus, Image, Tag, X } from "lucide-react";
-// import api from "../../api";
 
-// const AddProductForm = () => {
-// const [images, setImages] = useState([]);
-
-
-//   const [formData, setFormData] = useState({
-//     title: "",
-//     price: "",
-//     costPrice: "",
-//     oldprice: "",
-//     brand: "",
-//     stock: "",
-//     category: "",
-//     specifications: "",
-//     description: "",
-//     images: ""
-//   });
-
-//   const handleChange = (e) => {
-//     setFormData({
-//       ...formData,
-//       [e.target.name]: e.target.value
-//     });
-//   };
-
-//  const handleSubmit = async (e) => {
-//   e.preventDefault();
-
-//   try {
-
-//     const formDataUpload = new FormData();
-
-//     const payload = {
-//       ...formData,
-//       price: Number(formData.price),
-//       costPrice: Number(formData.costPrice),
-//       stock: Number(formData.stock),
-//       specifications: formData.specifications.split(","),
-      
-//     };
-
-//     Object.keys(payload).forEach((key) => {
-//       formDataUpload.append(key, payload[key]);
-//     });
-
-//     // images
-//     for (let i = 0; i < images.length; i++) {
-//       formDataUpload.append("images", images[i]);
-//     }
-
-//     await api.post("/api/products", formDataUpload);
-
-//     alert("Product Added Successfully");
-
-//   } catch (error) {
-//     console.error("Product upload error:", error);
-//   }
-// };
-
-
-
-// return (
-//   <div className="w-[92%] sm:w-full max-w-3xl mx-auto ml-0.5 bg-white p-5 sm:p-6 rounded-2xl shadow-xl border border-gray-100 mt-5
-//    no-scrollbar overflow-y-auto max-h-[90vh] lg:max-h-[95vh]"> 
-  
-//   {/* Header */}
-//   <div className="flex items-center gap-2  mb-1 ">
-//     <div className="p-1.5 bg-indigo-50 rounded-lg">
-//       <PackagePlus size={18} className="text-indigo-600" />
-//     </div>
-//     <h2 
-//     className="text-sm font-semibold text-gray-800">
-//       Add New Product
-//     </h2>
-//   </div>
-
-//   <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-1 lg:gap-2">
-
-//     {/* Title */}
-//     <div className="col-span-2">
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Product Title
-//       </label>
-//       <input
-//         name="title"
-//         onChange={handleChange}
-//         placeholder="AirPods Pro Max"
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Brand */}
-//     <div>
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Brand
-//       </label>
-//       <input
-//         name="brand"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Category */}
-//     <div>
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Category
-//       </label>
-//       <input
-//         name="category"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Price */}
-//     <div>
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Price
-//       </label>
-//       <input
-//         type="number"
-//         name="price"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Cost Price */}
-//     <div>
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Cost Price
-//       </label>
-//       <input
-//         type="number"
-//         name="costPrice"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Old Price */}
-//     <div>
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Old Price
-//       </label>
-//       <input
-//         type="number"
-//         name="oldprice"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Stock */}
-//     <div>
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Stock
-//       </label>
-//       <input
-//         type="number"
-//         name="stock"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-
-
-
-//     {/* Images */}
-//    <div className="col-span-2">
-//   <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//     Product Images
-//   </label>
-
-//   <input
-//     type="file"
-//     name="images"
-//     multiple
-//     accept="image/*"
-
-//      onChange={(e) => {
-
-//     const selected = Array.from(e.target.files);
-
-//     if (images.length + selected.length > 5) {
-//       alert("You can upload maximum 5 images");
-//       return;
-//     }
-
-//     setImages((prev) => [...prev, ...selected]);
-
-//   }}
-//     className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none file:mr-3 file:py-1 file:px-3 file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-600 hover:file:bg-indigo-100"
-//   />
-
-// </div>
-
-// {images.length > 0 && (
-//   <div className="col-span-2 grid grid-cols-4 sm:grid-cols-5 gap-2">
-
-//     {images.map((img, index) => (
-//       <div key={index} className="relative">
-
-//         <img
-//           src={URL.createObjectURL(img)}
-//           alt=""
-//           className="w-full h-20 object-cover rounded-lg border"
-//         />
-
-//         <button
-//           type="button"
-//           onClick={() =>
-//             setImages(images.filter((_, i) => i !== index))
-//           }
-//           className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center"
-//         >
-//           ✕
-//         </button>
-
-//       </div>
-//     ))}
-
-//   </div>
-// )}
-
-//     {/* Specifications */}
-// <div className="col-span-2">
-//   <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//     Specifications
-//   </label>
-//   <textarea
-//     name="specifications"
-//      rows="2"
-//     onChange={handleChange}
-//     placeholder="Waterproof, Bluetooth 5.3, 20h Battery"
-//     className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//   />
-// </div>
-
-//     {/* Description */}
-//     <div className="col-span-2">
-//       <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-//         Description
-//       </label>
-//       <textarea
-//         name="description"
-//         rows="3"
-//         onChange={handleChange}
-//         className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-//       />
-//     </div>
-
-//     {/* Submit */}
-//     <button
-//       type="submit"
-//       className="col-span-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2 rounded-lg transition shadow-md shadow-indigo-200"
-//     >
-//       Upload Product
-//     </button>
-
-//   </form>
-// </div>
-//   );
-// };
-
-// export default AddProductForm;
 
 import { useState } from "react";
 import { PackagePlus, Image, Tag, X, ChevronDown } from "lucide-react";
 import api from "../../api";
 import CategorySelect from "./CategorySelect";
+import FreeDeliveryToggle from "./FreeDeliveryToggle";
 
 const AddProductForm = () => {
 const [images, setImages] = useState([]);
@@ -287,6 +18,7 @@ const [colors, setColors] = useState([]);
     brand: "RoyalCartX",
     stock: "",
     category: "Speakers",
+    freeDelivery: false,
     specifications: "",
     description: "",
     images: "",
@@ -300,44 +32,7 @@ const [colors, setColors] = useState([]);
     });
   };
 
-//  const handleSubmit = async (e) => {
-//   e.preventDefault();
 
-//   try {
-
-//     const formDataUpload = new FormData();
-
-//     const payload = {
-//       ...formData,
-//       price: Number(formData.price),
-//       costPrice: Number(formData.costPrice),
-//       stock: Number(formData.stock),
-//       specifications: formData.specifications.split(","),
-//       colors: formData.colors
-//   .split(/[\s,]+/)
-//   .map(c => c.trim())
-//   .filter(c => c)
-      
-//     };
-
-
-//     Object.keys(payload).forEach((key) => {
-//       formDataUpload.append(key, payload[key]);
-//     });
-
-//     // images
-//     for (let i = 0; i < images.length; i++) {
-//       formDataUpload.append("images", images[i]);
-//     }
-
-//     await api.post("/api/products", formDataUpload);
-
-//     alert("Product Added Successfully");
-
-//   } catch (error) {
-//     console.error("Product upload error:", error);
-//   }
-// };
 
 
 const handleSubmit = async (e) => {
@@ -359,8 +54,11 @@ const handleSubmit = async (e) => {
       costPrice: Number(formData.costPrice),
       stock: Number(formData.stock),
       specifications: formData.specifications.split(","),
+      deliveryEnabled: !formData.freeDelivery, // Free Delivery চালু = deliveryEnabled false
       // colors এখানে আর দরকার নেই কারণ আমরা আলাদাভাবে append করব
     };
+
+    delete payload.freeDelivery; // শুধু UI এর জন্য, database এ যাবে না
 
     // সাধারণ ডাটাগুলো append করা
     Object.keys(payload).forEach((key) => {
@@ -393,6 +91,7 @@ const handleSubmit = async (e) => {
   brand: "RoyalCartX", // ডিফল্ট ব্র্যান্ড
   stock: "",
   category: "Speakers", // ডিফল্ট ক্যাটাগরি
+  freeDelivery: false,
   specifications: "",
   description: "",
 });
@@ -493,6 +192,17 @@ return (
     onChange={(name) => setFormData((f) => ({ ...f, category: name }))}
   />
 </div>
+
+    {/* Delivery */}
+    <div className="space-y-1">
+      <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">
+        Delivery
+      </label>
+      <FreeDeliveryToggle
+        free={formData.freeDelivery}
+        onChange={(free) => setFormData((f) => ({ ...f, freeDelivery: free }))}
+      />
+    </div>
 
     {/* Price */}
     <div>

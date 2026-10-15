@@ -13,13 +13,15 @@ export const getDivisions = async (req, res) => {
   }
 };
 
-// 🔹 Get districts by division
+// 🔹 Get districts (division দিলে শুধু ওই division এর, না দিলে সব)
 export const getDistricts = async (req, res) => {
   try {
     const { division_id } = req.params;
-    if (!division_id) return res.status(400).json({ message: "division_id is required" });
 
-    const data = await District.find({ division: division_id })
+    // division_id না দিলে সব জেলা আসবে (checkout এ শুধু district select করার জন্য)
+    const query = division_id ? { division: division_id } : {};
+
+    const data = await District.find(query)
       .populate("division", "name")
       .sort({ name: 1 })
       .lean();

@@ -1,4 +1,4 @@
-import { Star } from "lucide-react";
+import { Star, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useCart } from "../context/CartContext";
@@ -43,9 +43,17 @@ export default function ProductCard({ prod, isPopular = false }) {
             )}
           </div>
           {!prod.inStock && (
-            <span className="absolute bottom-2 left-2 bg-white/90 text-red-500 text-[10px] font-bold px-2 py-0.5 rounded">
+            <span className="absolute top-2 right-2 bg-white/90 text-red-500 text-[10px] font-bold px-2 py-0.5 rounded">
               Out of Stock
             </span>
+          )}
+
+          {/* Free Delivery: admin এ product এ Free Delivery চালু থাকলে (deliveryEnabled === false) ছবির নিচে দেখায় */}
+          {prod.deliveryEnabled === false && (
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 py-1.5 bg-gradient-to-r from-emerald-600 to-green-500 text-white shadow-[0_-4px_10px_rgba(0,0,0,0.12)]">
+              <Truck size={14} strokeWidth={2.4} />
+              <span className="text-[11px] font-extrabold uppercase tracking-wider">Free Delivery</span>
+            </div>
           )}
         </div>
 

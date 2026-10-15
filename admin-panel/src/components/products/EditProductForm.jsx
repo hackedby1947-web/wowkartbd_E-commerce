@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import CategorySelect from "./CategorySelect";
+import FreeDeliveryToggle from "./FreeDeliveryToggle";
 const EditProductForm = () => {
 
 const { id } = useParams();
@@ -244,6 +245,15 @@ return(
           </div>
         </div>
       </div>
+    </section>
+
+    {/* Delivery */}
+    <section className="mb-8 max-w-md">
+      <label className="text-sm font-bold text-gray-700 ml-1 mb-2 block">Delivery Charge</label>
+      <FreeDeliveryToggle
+        free={product.deliveryEnabled === false}
+        onChange={(free) => setProduct((prev) => ({ ...prev, deliveryEnabled: !free }))}
+      />
     </section>
 
     {/* Content Area */}

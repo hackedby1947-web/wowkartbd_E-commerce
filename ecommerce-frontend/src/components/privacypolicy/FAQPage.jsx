@@ -15,7 +15,7 @@ const faqs = [
     id: 1,
     cat: "order",
     q: "কীভাবে অর্ডার করব?",
-    a: "আমাদের ওয়েবসাইট থেকে পছন্দের শাড়ি বেছে 'Cart'-এ যোগ করুন, তারপর Checkout করুন। অথবা সরাসরি WhatsApp বা Facebook Page-এ মেসেজ করেও অর্ডার দিতে পারেন।",
+    a: "আমাদের ওয়েবসাইট থেকে পছন্দের পণ্য বেছে 'Cart'-এ যোগ করুন, তারপর Checkout করুন। অথবা সরাসরি WhatsApp বা Facebook Page-এ মেসেজ করেও অর্ডার দিতে পারেন।",
   },
   {
     id: 2,
@@ -32,7 +32,7 @@ const faqs = [
   {
     id: 4,
     cat: "order",
-    q: "একসাথে কতটি শাড়ি অর্ডার করা যাবে?",
+    q: "একসাথে কতটি পণ্য অর্ডার করা যাবে?",
     a: "যেকোনো পরিমাণ অর্ডার করতে পারবেন। তবে বাল্ক অর্ডারের জন্য আলাদা ছাড় পাওয়া যায় — আমাদের সাথে যোগাযোগ করুন।",
   },
   // Delivery
@@ -52,7 +52,7 @@ const faqs = [
     id: 7,
     cat: "delivery",
     q: "দেশের বাইরে ডেলিভারি দেওয়া হয়?",
-    a: "হ্যাঁ, আমরা আন্তর্জাতিক শিপিং করি। চার্জ ও সময় দেশভেদে আলাদা হয়। বিস্তারিত জানতে আমাদের সাথে যোগাযোগ করুন।",
+    a: "বর্তমানে আমরা শুধুমাত্র বাংলাদেশের ভিতরে ডেলিভারি দিয়ে থাকি। আন্তর্জাতিক শিপিং শীঘ্রই চালু হতে পারে।",
   },
   {
     id: 8,
@@ -83,7 +83,7 @@ const faqs = [
   {
     id: 12,
     cat: "refund",
-    q: "শাড়িতে সমস্যা হলে কী করব?",
+    q: "পণ্যে সমস্যা হলে কী করব?",
     a: "পণ্য পাওয়ার ৭২ ঘণ্টার মধ্যে সমস্যার ছবি বা ভিডিও সহ আমাদের WhatsApp-এ পাঠান। আমরা বিনামূল্যে Replacement দেব।",
   },
   {
@@ -95,33 +95,33 @@ const faqs = [
   {
     id: 14,
     cat: "refund",
-    q: "Replacement-এর জন্য শাড়ি কীভাবে ফেরত দেব?",
+    q: "Replacement-এর জন্য পণ্য কীভাবে ফেরত দেব?",
     a: "আমরাই Pickup ব্যবস্থা করব — আপনাকে কোথাও যেতে হবে না। Courier আপনার বাসায় এসে নিয়ে যাবে।",
   },
   // Product
   {
     id: 15,
     cat: "product",
-    q: "শাড়ির মাপ কীভাবে বুঝব?",
-    a: "প্রতিটি পণ্যের পেজে বিস্তারিত মাপ দেওয়া আছে। সাধারণত শাড়ি ৬ গজ লম্বা এবং ৪৫ ইঞ্চি চওড়া হয়। সন্দেহ হলে আমাদের জিজ্ঞেস করুন।",
+    q: "পণ্যের ওয়ারেন্টি আছে কি?",
+    a: "হ্যাঁ, বেশিরভাগ ইলেকট্রনিক পণ্যে নির্মাতার ওয়ারেন্টি থাকে। বিস্তারিত প্রতিটি পণ্যের পেজে উল্লেখ করা আছে।",
   },
   {
     id: 16,
     cat: "product",
-    q: "ছবির সাথে আসল রং কি মিলবে?",
-    a: "আমরা সর্বোচ্চ চেষ্টা করি সঠিক রং দেখাতে। তবে স্ক্রিনের brightness ও settings-এর কারণে সামান্য পার্থক্য হতে পারে।",
+    q: "ছবির সাথে আসল পণ্য কি মিলবে?",
+    a: "আমরা সর্বোচ্চ চেষ্টা করি সঠিক ছবি ও বিবরণ দিতে। তবে স্ক্রিনের settings-এর কারণে রঙে সামান্য পার্থক্য হতে পারে।",
   },
   {
     id: 17,
     cat: "product",
-    q: "শাড়ি কি wash করা যাবে?",
-    a: "হ্যাঁ, তবে প্রথমবার ঠান্ডা পানিতে হাতে আলতো করে ধুয়ে নিন। প্রতিটি পণ্যের কেয়ার ইনস্ট্রাকশন প্যাকেজের সাথে দেওয়া থাকবে।",
+    q: "পণ্য কিভাবে ব্যবহার করব?",
+    a: "প্রতিটি পণ্যের সাথে ইউজার ম্যানুয়াল দেওয়া থাকে। অতিরিক্ত সাহায্য লাগলে আমাদের WhatsApp-এ যোগাযোগ করুন।",
   },
   {
     id: 18,
     cat: "product",
-    q: "কাস্টম বা বিশেষ ডিজাইনের অর্ডার কি হয়?",
-    a: "হ্যাঁ! বিশেষ অনুষ্ঠান বা কাস্টম ডিজাইনের জন্য আমাদের সাথে যোগাযোগ করুন। ৭–১৪ কার্যদিবসে তৈরি করে দেওয়া হবে।",
+    q: "বাল্ক অর্ডারে ছাড় পাওয়া যায়?",
+    a: "হ্যাঁ! বড় পরিমাণ অর্ডারের জন্য আলাদা ছাড় পাওয়া যায়। বিস্তারিত জানতে আমাদের সাথে যোগাযোগ করুন।",
   },
 ];
 
@@ -140,32 +140,32 @@ export default function FAQPage() {
   });
 
   return (
-    <div className="min-h-screen bg-stone-950 text-stone-100">
+    <div className="min-h-screen bg-[#FBF4EC] text-[#022043]">
 
       {/* ── Hero ── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-stone-950 via-amber-950 to-stone-950 px-6 py-20 text-center">
+      <section className="relative overflow-hidden bg-[#022043] px-6 py-16 md:py-20 text-center">
         <div
-          className="pointer-events-none absolute inset-0 opacity-10"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{
             backgroundImage:
-              "repeating-linear-gradient(45deg,#d97706 0,#d97706 1px,transparent 1px,transparent 14px)",
+              "repeating-linear-gradient(45deg,#FC6701 0,#FC6701 1px,transparent 1px,transparent 14px)",
           }}
         />
-        <p className="relative mb-4 text-xs tracking-[0.4em] text-amber-500 uppercase">
+        <p className="relative mb-4 text-xs tracking-[0.35em] text-[#FC6701] uppercase font-semibold">
           ✦ সাধারণ জিজ্ঞাসা ✦
         </p>
-        <h1 className="relative mb-4 text-5xl md:text-6xl font-bold leading-tight text-stone-100">
+        <h1 className="relative mb-4 text-4xl md:text-5xl font-extrabold leading-tight text-white">
           আপনার প্রশ্নের
           <br />
-          <span className="text-amber-400 italic">উত্তর এখানে</span>
+          <span className="text-[#FC6701]">উত্তর এখানে</span>
         </h1>
-        <p className="relative mx-auto mb-10 max-w-md text-base leading-relaxed text-stone-400">
+        <p className="relative mx-auto mb-10 max-w-md text-base leading-relaxed text-gray-300">
           যেকোনো প্রশ্ন খুঁজে নিন অথবা সরাসরি আমাদের সাথে যোগাযোগ করুন।
         </p>
 
         {/* Search */}
         <div className="relative mx-auto max-w-lg">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-stone-500 text-lg">🔍</span>
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 text-lg">🔍</span>
           <input
             type="text"
             placeholder="প্রশ্ন খুঁজুন..."
@@ -174,12 +174,12 @@ export default function FAQPage() {
               setSearch(e.target.value);
               setOpenFaq(null);
             }}
-            className="w-full rounded-2xl border border-stone-700 bg-stone-900/80 py-4 pl-12 pr-5 text-base text-stone-100 placeholder-stone-500 outline-none focus:border-amber-500 transition-colors duration-200"
+            className="w-full rounded-2xl border border-white/20 bg-white/10 py-4 pl-12 pr-5 text-base text-white placeholder-gray-400 outline-none focus:border-[#FC6701] transition-colors duration-200"
           />
           {search && (
             <button
               onClick={() => setSearch("")}
-              className="absolute right-4 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-300"
+              className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white"
             >
               ✕
             </button>
@@ -200,8 +200,8 @@ export default function FAQPage() {
               }}
               className={`rounded-full px-5 py-2 text-sm font-medium transition-all duration-200 ${
                 activeCategory === c.id
-                  ? "bg-amber-500 text-stone-950"
-                  : "border border-stone-700 text-stone-400 hover:border-amber-500/50 hover:text-stone-200"
+                  ? "bg-[#FC6701] text-white"
+                  : "border border-[#F3E6DA] bg-white text-gray-600 hover:border-[#FC6701]/50 hover:text-[#022043]"
               }`}
             >
               {c.label}
@@ -213,10 +213,13 @@ export default function FAQPage() {
         {filtered.length === 0 ? (
           <div className="py-20 text-center">
             <p className="text-4xl mb-4">🤷</p>
-            <p className="text-stone-400 text-base">কোনো প্রশ্ন পাওয়া যায়নি।</p>
+            <p className="text-gray-500 text-base">কোনো প্রশ্ন পাওয়া যায়নি।</p>
             <button
-              onClick={() => { setSearch(""); setActiveCategory("all"); }}
-              className="mt-4 text-sm text-amber-500 underline underline-offset-2"
+              onClick={() => {
+                setSearch("");
+                setActiveCategory("all");
+              }}
+              className="mt-4 text-sm text-[#FC6701] underline underline-offset-2"
             >
               সব প্রশ্ন দেখুন
             </button>
@@ -226,20 +229,20 @@ export default function FAQPage() {
             {filtered.map((f) => (
               <div
                 key={f.id}
-                className={`overflow-hidden rounded-2xl border bg-stone-900 transition-colors duration-200 ${
-                  openFaq === f.id ? "border-amber-600/60" : "border-stone-800"
+                className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors duration-200 ${
+                  openFaq === f.id ? "border-[#FC6701]/50" : "border-[#F3E6DA]"
                 }`}
               >
                 <button
                   onClick={() => setOpenFaq(openFaq === f.id ? null : f.id)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors duration-150 hover:bg-stone-800"
+                  className="flex w-full items-center justify-between gap-4 px-5 sm:px-6 py-4 sm:py-5 text-left transition-colors duration-150 hover:bg-[#FBF4EC]/80"
                 >
-                  <span className="text-base font-medium text-stone-100 leading-snug">
+                  <span className="text-base font-medium text-[#022043] leading-snug">
                     {f.q}
                   </span>
                   <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-700 text-xl font-light text-amber-500 transition-transform duration-300 ${
-                      openFaq === f.id ? "rotate-45 border-amber-500" : ""
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 text-xl font-light text-[#FC6701] transition-transform duration-300 ${
+                      openFaq === f.id ? "rotate-45 border-[#FC6701]" : ""
                     }`}
                   >
                     +
@@ -247,8 +250,8 @@ export default function FAQPage() {
                 </button>
 
                 {openFaq === f.id && (
-                  <div className="border-t border-stone-800 bg-stone-900/50 px-6 py-5">
-                    <p className="text-sm leading-relaxed text-stone-400">{f.a}</p>
+                  <div className="border-t border-[#F3E6DA] px-5 sm:px-6 py-5">
+                    <p className="text-sm leading-relaxed text-gray-600">{f.a}</p>
                   </div>
                 )}
               </div>
@@ -257,52 +260,51 @@ export default function FAQPage() {
         )}
 
         {/* ── Still have questions ── */}
-        <div className="mt-16 relative overflow-hidden rounded-2xl bg-gradient-to-br from-stone-950 via-amber-950 to-stone-950 px-8 py-12 text-center">
+        <div className="mt-16 relative overflow-hidden rounded-2xl bg-[#022043] px-6 sm:px-8 py-12 text-center">
           <div
-            className="pointer-events-none absolute inset-0 opacity-10"
+            className="pointer-events-none absolute inset-0 opacity-[0.07]"
             style={{
               backgroundImage:
-                "repeating-linear-gradient(45deg,#d97706 0,#d97706 1px,transparent 1px,transparent 14px)",
+                "repeating-linear-gradient(45deg,#FC6701 0,#FC6701 1px,transparent 1px,transparent 14px)",
             }}
           />
           <p className="relative text-3xl mb-3">💬</p>
-          <h2 className="relative mb-3 text-2xl font-bold text-stone-100">
+          <h2 className="relative mb-3 text-2xl font-bold text-white">
             আরো প্রশ্ন আছে?
           </h2>
-          <p className="relative mb-8 text-stone-400 text-sm leading-relaxed">
+          <p className="relative mb-8 text-gray-300 text-sm leading-relaxed">
             উত্তর না পেলে সরাসরি আমাদের সাথে যোগাযোগ করুন।
             <br />
             আমরা সাধারণত ১ ঘণ্টার মধ্যে উত্তর দিই।
           </p>
           <div className="relative flex flex-wrap justify-center gap-3">
             <a
-              href="https://wa.me/880XXXXXXXXXX"
+              href="https://wa.me/8801304895262"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-stone-950 transition-colors hover:bg-amber-400"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#FC6701] hover:bg-[#e05a00] px-6 py-3 text-sm font-semibold text-white transition-colors"
             >
               📱 WhatsApp করুন
             </a>
             <a
-              href="https://facebook.com"
+              href="https://www.facebook.com/profile.php?id=61592334600989"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-stone-600 px-6 py-3 text-sm font-medium text-stone-200 transition-colors hover:border-amber-500 hover:text-amber-400"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-6 py-3 text-sm font-medium text-white hover:border-[#FC6701] hover:text-[#FC6701] transition-colors"
             >
               💬 Facebook Inbox
             </a>
             <a
-              href="mailto:support@yourstore.com"
-              className="inline-flex items-center gap-2 rounded-xl border border-stone-600 px-6 py-3 text-sm font-medium text-stone-200 transition-colors hover:border-amber-500 hover:text-amber-400"
+              href="mailto:info@wowkartbd.com"
+              className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-6 py-3 text-sm font-medium text-white hover:border-[#FC6701] hover:text-[#FC6701] transition-colors"
             >
               ✉️ ইমেইল করুন
             </a>
           </div>
-          <p className="relative mt-8 text-xs tracking-widest text-amber-700">
-            ✦ আমাদের প্রতিশ্রুতি — আপনার হাসি ✦
+          <p className="relative mt-8 text-xs tracking-widest text-[#FC6701]/80">
+            ✦ আমাদের প্রতিশ্রুতি — আপনার সন্তুষ্টি ✦
           </p>
         </div>
-
       </div>
     </div>
   );

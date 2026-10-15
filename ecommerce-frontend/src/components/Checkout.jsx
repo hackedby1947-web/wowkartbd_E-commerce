@@ -1,341 +1,222 @@
-
-
-import React, { useEffect, useState , useMemo, useContext} from "react";
+import React, { useEffect, useState, useMemo, useContext, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Plus, Trash2, Truck } from "lucide-react";
-import { ErrorMessage } from "../validation/Validations";
-import {
-  initialCheckoutData,
-  // checkoutRules,
-  // validateForm,
-} from "../validation/validationUtils";
-import { useCart } from "../context/CartContext";
-
-import api from "../api";
-import DeliveryForm from "./form/DeliveryForm ";
-import { AuthContext } from "../context/AuthContext"; // path adjust করুন আপনার প্রোজেক্ট অনুযায়ী
+import { Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import api from "../api";
+import { useCart } from "../context/CartContext";
+import { AuthContext } from "../context/AuthContext";
+
+const MOBILE_REGEX = /^01[3-9]\d{8}$/;
+
+// ---- Delivery fee: জেলা অনুযায়ী (admin panel এর Delivery Fee পেজ থেকে বদলানো যায়) ----
+// API এখনো না এলে এই মানগুলো চলবে (backend এর BUILTIN_FEES এর সাথে একই)
+const FALLBACK_FEES = { default: 150, dhaka_north: 100, dhaka_south: 100, "district:dhaka": 100 };
+// product এর deliveryEnabled === false হলে সেটা Free Delivery; বাকি সব (undefined সহ) এ charge লাগে
+const chargesDelivery = (item) => item.deliveryEnabled !== false;
+const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+const locationKey = (cityName) => {
+  const n = norm(cityName);
+  if (n === "dhaka north") return "dhaka_north";
+  if (n === "dhaka south") return "dhaka_south";
+  return `district:${n}`;
+};
+
+const inputClass = (hasError) =>
+  `w-full h-12 px-4 rounded-xl border bg-white text-[15px] text-gray-800 placeholder:text-gray-400 focus:outline-none focus:border-orange-500 transition-colors ${
+    hasError ? "border-red-400" : "border-gray-200"
+  }`;
 
 const Checkout = () => {
-  const { setCartItems: setGlobalCartItems  } = useCart();
+  const { setCartItems: setGlobalCartItems } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
-  // const { cartItem, deliveryEnabled } = location.state; // ProductDetails থেকে আসা
- const { user  } = useContext(AuthContext);
-// এখন currentUser এ logged-in user object থাকবে, login না থাকলে null
+  const { user } = useContext(AuthContext);
 
-  const [errors, setErrors] = useState({});
-  // const [formData, setFormData] = useState(initialCheckoutData);
-  const [formData, setFormData] = useState({
-  ...initialCheckoutData,
-  division: "",
-  district: "",
-  upazila: "",
- 
-});
-
-  // location.state না থাকলে redirect — state ছাড়া checkout এ আসা ঠিক না
+  // ProductDetails (single) অথবা Cart (multiple) থেকে আসা data
   const singleProduct = location.state?.productDetails;
   const multipleProducts = location.state?.items;
   const hasState = !!(singleProduct || (Array.isArray(multipleProducts) && multipleProducts.length > 0));
- 
-  const [divisions, setDivisions] = useState([]);
-  const [districts, setDistricts] = useState([]);
-  const [upazilas, setUpazilas] = useState([]);
-
-  // const [savedAddress, setSavedAddress] = useState(null);
-const [savedAddresses, setSavedAddresses] = useState([]); // multiple addresses
-const [selectedAddress, setSelectedAddress] = useState(null);
-const [loading, setLoading] = useState(true); 
-const [showForm, setShowForm] = useState(false);
-
-
-
-
 
   const products = useMemo(() => {
-  if (Array.isArray(multipleProducts) && multipleProducts.length > 0) {
-    return multipleProducts;
-  } else if (singleProduct) {
-    return [singleProduct];
-  } else {
+    if (Array.isArray(multipleProducts) && multipleProducts.length > 0) return multipleProducts;
+    if (singleProduct) return [singleProduct];
     return [];
-  }
-}, [multipleProducts, singleProduct]);
-
+  }, [multipleProducts, singleProduct]);
 
   const [cartItems, setCartItems] = useState(products);
 
+  // ---------- Form: নাম, ফোন, জেলা, পুরো ঠিকানা ----------
+  const [formData, setFormData] = useState({ fullName: "", phone: "", district: "", house: "" });
+  const [errors, setErrors] = useState({});
+  const [districts, setDistricts] = useState([]);
+  const [deliveryFees, setDeliveryFees] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
 
-const hasFreeDelivery = cartItems.some(item => !item.deliveryEnabled);
-const hasPaidDelivery = cartItems.some(item => item.deliveryEnabled);
+  // ---------- Saved address (login করা user এর) ----------
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
 
+  // একটাও product এ charge প্রযোজ্য থাকলে delivery charge লাগে (card: Delivery Fee Applied);
+  // সব product Free হলে শুধু FREE card দেখায়, কোনো charge লাগে না
+  const hasPaidDelivery = cartItems.some(chargesDelivery);
+  const allFreeDelivery = !hasPaidDelivery;
+
+  // state ছাড়া (direct URL / refresh) এলে home এ পাঠাও
   useEffect(() => {
-    // state না থাকলে (direct URL access বা refresh) redirect করো
-    // কিন্তু address loading এর জন্য একটু সময় দাও
-    if (!hasState) {
-      navigate("/", { replace: true });
-    }
+    if (!hasState) navigate("/", { replace: true });
   }, [hasState, navigate]);
 
-
-// ১. আইটেমগুলোর বেস প্রাইস (ডেলিভারি ছাড়া)
-const itemsTotal = useMemo(() => {
-  return cartItems.reduce(
-    (acc, item) => acc + Number(item.price) * (item.quantity || 1),
-    0
-  );
-}, [cartItems]);
-
-
-const [deliveryFees, setDeliveryFees] = useState([]);
-
-
-  // Fetch delivery fee from backend once
+  // admin পরে Free Delivery বদলালে cart এর পুরনো data যেন ভুল না দেখায়, তাই server থেকে এখনকার মান এনে নেওয়া হয়
   useEffect(() => {
-    api.get("/api/deliveryfee")
-      .then(res => setDeliveryFees(res.data)) // [{region, fee}, ...]
-      .catch(err => console.error(err));
+    const ids = products.map((p) => p._id || p.id).filter(Boolean);
+    if (!ids.length) return;
+    api
+      .get("/api/products/delivery-flags", { params: { ids: ids.join(",") } })
+      .then((res) =>
+        setCartItems((prev) =>
+          prev.map((item) => {
+            const flag = res.data[item._id || item.id];
+            return flag === undefined ? item : { ...item, deliveryEnabled: flag };
+          })
+        )
+      )
+      .catch(() => {});
+  }, [products]);
+
+  // সব জেলা (প্রতিটি জেলার সাথে division এর নামও আসে)
+  useEffect(() => {
+    api
+      .get("/api/districts")
+      .then((res) => setDistricts(res.data))
+      .catch((err) => console.error(err));
   }, []);
 
+  useEffect(() => {
+    api
+      .get("/api/deliveryfee")
+      .then((res) => setDeliveryFees(res.data))
+      .catch((err) => console.error(err));
+  }, []);
 
-// // ডেলিভারি ফি (region অনুযায়ী)
-
-  
-
-
-const deliveryFee = useMemo(() => {
-  const selectedDivision = divisions.find(d => d._id === formData.division);
-  const selectedRegion = selectedDivision?.name?.toLowerCase().replace(/\s+/g, '');
-
-  if (!selectedRegion) return 0;
-
-  const hasDeliverableItem = cartItems.some(item => item.deliveryEnabled);
-  if (!hasDeliverableItem) return 0;
-
-  const feeObj = deliveryFees.find(
-    f => f.region.toLowerCase().replace(/\s+/g, '') === selectedRegion
-  );
-
-  return feeObj ? feeObj.fee : 0;
-}, [cartItems, formData.division, deliveryFees, divisions]);
-// total calculation (items total + delivery fee)
-const grandTotal = useMemo(() => {
-  return itemsTotal + deliveryFee;
-}, [itemsTotal, deliveryFee]);
-
-
-// form input handle change
-  // const handleChange = (e) => {
-  //   const { name, value } = e.target;
-  //   setFormData({ ...formData, [name]: value });
-  //   if (errors[name]) setErrors({ ...errors, [name]: "" });
-  // };
-
-  const handleChange = (e) => {
-  const { name, value } = e.target;
-
-  setFormData(prev => {
-    // যদি division change হয়
-    if (name === "division") {
-      setDistricts([]);   // district reset
-      setUpazilas([]);    // upazila reset
-      return { ...prev, division: value, district: "", upazila: "" };
-    }
-
-    // যদি district change হয়
-    if (name === "district") {
-      setUpazilas([]);    // upazila reset
-      return { ...prev, district: value, upazila: "" };
-    }
-
-    // normal field
-    return { ...prev, [name]: value };
-  });
-
-  // reset error for this field
-  if (errors[name]) setErrors(prev => ({ ...prev, [name]: "" }));
-};
-
-
-useEffect(() => {
-  api.get("/api/divisions")
-    .then(res => setDivisions(res.data))
-    .catch(err => console.error(err));
-}, []);
-
-useEffect(() => {
-  if (!formData.division) return;
-  api.get(`/api/districts/${formData.division}`)
-    .then(res => {
-      setDistricts(res.data)
-    })
-    .catch(err => console.error(err));
-}, [formData.division]);
-
-
-useEffect(() => {
-  if (!formData.district) return;
-
-
-  api.get(`/api/upazilas/${formData.district}`)
-    .then(res => {
-      setUpazilas(res.data);
-    })
-    .catch(err => console.error(err));
-
-}, [formData.district]);
-
-
-// order confirm করার সময় প্রথমে stock update হবে তারপর order create হবে backend এ, এবং সবশেষে cart clear হবে frontend এ। যদি stock update বা order create কোনটাতেই error আসে তাহলে user কে alert দেখানো হবে।
-
-
-// const handleConfirmOrder = async () => {
-//   // Validate form fields
-//   const newErrors = validateForm(
-//     {
-//       ...formData,
-//       region: formData.division,
-//       city: formData.district,
-//       area: formData.upazila
-//     },
-//     checkoutRules
-//   );
-//   setErrors(newErrors);
-
-//   if (Object.keys(newErrors).length > 0) return;
-
-//   try {
-//     // Find selected division, district, upazila names
-//     const selectedDivision = divisions.find(d => d._id === formData.division);
-//     const selectedDistrict = districts.find(d => d._id === formData.district);
-//     const selectedUpazila = upazilas.find(u => u._id === formData.upazila);
-
-//     const orderData = {
-//       user:  user  ? user._id : "guest",
-
-//       items: cartItems.map(item => ({
-//         productId: item._id || item.id,
-//         quantity: item.quantity || 1,
-//         selectedColor: item.selectedColor || null
-//       })),
-
-//       deliveryInfo: {
-//         fullName: formData.fullName,
-//         phoneNumber: formData.phone,
-//         region: selectedDivision ? selectedDivision.name : "",
-//         city: selectedDistrict ? selectedDistrict.name : "",
-//         area: selectedUpazila ? selectedUpazila.name : "",
-//         buildingNo: formData.house,
-//         address: formData.address,
-//         landmark: formData.landmark || ""
-//       }
-//     };
-
-//     const { data } = await axios.post(
-//       "http://localhost:5000/api/orders",
-//       orderData
-//     );
-
-//     // Clear purchased items from cart
-//     setGlobalCartItems(prev =>
-//       prev.filter(item => !(item.selected && item.inStock))
-//     );
-
-//     alert("Order confirmed successfully!");
-
-//     navigate("/order-success", {
-//       state: { order: data.order },
-//       replace: true
-//     });
-
-//   } catch (error) {
-//     console.error("Order failed:", error.response?.data || error.message);
-//     alert(
-//       "Failed to place order: " +
-//       (error.response?.data?.message || error.message)
-//     );
-//   }
-// };
-
-useEffect(() => {
-  if (!selectedAddress) return;
-
-  setFormData(prev => ({
-    ...prev,
-   
-    division: selectedAddress.division?._id || "",
-    
-  }));
-}, [selectedAddress]);
-
-
-// ✅ cartItems ready হওয়ার পর InitiateCheckout fire হবে
-// fbq script load না হলে retry করবে
-const initCheckoutFiredRef = React.useRef(false);
-useEffect(() => {
-  if (!cartItems.length) return;
-  if (initCheckoutFiredRef.current) return;
-
-  const fireEvent = () => {
-    if (typeof window.fbq !== "function") return false;
-    window.fbq("track", "InitiateCheckout", {
-      value: grandTotal,
-      currency: "BDT",
-      num_items: cartItems.length,
-      content_ids: cartItems.map(item => item._id || item.id),
-      content_type: "product",
-    });
-    initCheckoutFiredRef.current = true;
-    return true;
-  };
-
-  // fbq already loaded হলে সাথে সাথে fire করো
-  if (fireEvent()) return;
-
-  // না হলে max 3 সেকেন্ড পর্যন্ত retry করো
-  let attempts = 0;
-  const interval = setInterval(() => {
-    attempts++;
-    if (fireEvent() || attempts >= 15) clearInterval(interval);
-  }, 200);
-
-  return () => clearInterval(interval);
-// eslint-disable-next-line react-hooks/exhaustive-deps
-}, [cartItems]);
-
-
-
-
-
-
-// only Cash On Delivery (COD) available for now, so no payment integration yet. Order confirm করার সাথে সাথে অর্ডার প্লেস হয়ে যাবে।
-const handleConfirmOrder = async () => {
-  // ১. ভ্যালিডেশন লজিক (যদি সেভ করা অ্যাড্রেস সিলেক্ট না থাকে)
-  if (!selectedAddress) {
-    const newErrors = {};
-
-    if (!formData.fullName?.trim()) newErrors.fullName = "আপনার পুরো নাম লিখুন";
-    if (!formData.phone?.trim()) newErrors.phone = "ফোন নম্বরটি প্রয়োজন";
-    if (!formData.division) newErrors.division = "বিভাগ সিলেক্ট করুন";
-    if (!formData.district) newErrors.district = "জেলা সিলেক্ট করুন";
-    // if (!formData.upazila) newErrors.upazila = "উপজেলা সিলেক্ট করুন";
-    // if (!formData.address?.trim()) newErrors.address = "বিস্তারিত ঠিকানা লিখুন";
-    if (!formData.house?.trim()) newErrors.house = "home ঠিকানা লিখুন";
-
-
-    setErrors(newErrors);
-
-    // যদি কোনো এরর থাকে, তবে ফাংশনটি এখানে থেমে যাবে
-    if (Object.keys(newErrors).length > 0) {
-      toast.error("অনুগ্রহ করে সঠিক তথ্য দিয়ে ফর্মটি পূরণ করুন");
+  // saved address load
+  useEffect(() => {
+    if (!user) {
+      setLoading(false);
       return;
     }
-  }
+    api
+      .get("/api/address")
+      .then((res) => {
+        setSavedAddresses(res.data.data || []);
+        setSelectedAddress(null);
+      })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
+  }, [user]);
 
-  // ২. ডেলিভারি ডাটা নির্ধারণ
-  const deliveryData = selectedAddress
-    ? {
+  // ---------- Calculation ----------
+  const itemsTotal = useMemo(
+    () => cartItems.reduce((acc, item) => acc + Number(item.price) * (item.quantity || 1), 0),
+    [cartItems]
+  );
+
+  // Dhaka জেলার record (division এর নাম পেতে লাগে)
+  const dhakaDistrict = useMemo(() => districts.find((d) => norm(d.name) === "dhaka"), [districts]);
+
+  // সিলেক্ট করা জেলা; "Dhaka North/South" আসল জেলা না, তাই নিজে বানিয়ে নেওয়া হয়
+  const selectedDistrict = useMemo(() => {
+    if (formData.district === "dhaka_north")
+      return { name: "Dhaka North", division: dhakaDistrict?.division || { name: "Dhaka" } };
+    if (formData.district === "dhaka_south")
+      return { name: "Dhaka South", division: dhakaDistrict?.division || { name: "Dhaka" } };
+    return districts.find((d) => d._id === formData.district);
+  }, [districts, formData.district, dhakaDistrict]);
+
+  const districtName = selectedAddress ? selectedAddress.district?.name : selectedDistrict?.name;
+
+  const feeMap = useMemo(
+    () => ({ ...FALLBACK_FEES, ...Object.fromEntries(deliveryFees.map((f) => [f.region, Number(f.fee)])) }),
+    [deliveryFees]
+  );
+
+  const deliveryFee = useMemo(() => {
+    if (!districtName) return 0;
+    if (!cartItems.some(chargesDelivery)) return 0; // সব product Free Delivery
+    return feeMap[locationKey(districtName)] ?? feeMap.default;
+  }, [cartItems, districtName, feeMap]);
+
+  const grandTotal = itemsTotal + deliveryFee;
+  const locationChosen = selectedAddress ? true : !!formData.district;
+
+  // ---------- Meta Pixel: InitiateCheckout ----------
+  const initCheckoutFiredRef = useRef(false);
+  useEffect(() => {
+    if (!cartItems.length || initCheckoutFiredRef.current) return;
+
+    const fireEvent = () => {
+      if (typeof window.fbq !== "function") return false;
+      window.fbq("track", "InitiateCheckout", {
+        value: grandTotal,
+        currency: "BDT",
+        num_items: cartItems.length,
+        content_ids: cartItems.map((item) => item._id || item.id),
+        content_type: "product",
+      });
+      initCheckoutFiredRef.current = true;
+      return true;
+    };
+
+    if (fireEvent()) return;
+
+    let attempts = 0;
+    const interval = setInterval(() => {
+      attempts++;
+      if (fireEvent() || attempts >= 15) clearInterval(interval);
+    }, 200);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartItems]);
+
+  // ---------- Handlers ----------
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
+  };
+
+  const getCookie = (name) => {
+    const value = `; ${document.cookie}`;
+    const parts = value.split(`; ${name}=`);
+    if (parts.length === 2) return parts.pop().split(";").shift();
+    return null;
+  };
+
+  const validate = () => {
+    const newErrors = {};
+    if (!formData.fullName.trim()) newErrors.fullName = "আপনার পুরো নাম লিখুন";
+    if (!formData.phone.trim()) newErrors.phone = "ফোন নম্বরটি প্রয়োজন";
+    else if (!MOBILE_REGEX.test(formData.phone.trim())) newErrors.phone = "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন";
+    if (!formData.district) newErrors.district = "জেলা সিলেক্ট করুন";
+    if (!formData.house.trim()) newErrors.house = "বিস্তারিত ঠিকানা লিখুন";
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleConfirmOrder = async () => {
+    if (submitting) return;
+
+    // saved address আছে কিন্তু কোনোটা বাছা হয়নি
+    if (savedAddresses.length > 0 && !showForm && !selectedAddress) {
+      toast.error("ডেলিভারি ঠিকানা সিলেক্ট করুন");
+      return;
+    }
+
+    let deliveryData;
+
+    if (selectedAddress) {
+      deliveryData = {
         fullName: selectedAddress.fullName || "",
         phoneNumber: selectedAddress.phone || "",
         region: selectedAddress.division?.name || "",
@@ -343,310 +224,253 @@ const handleConfirmOrder = async () => {
         area: selectedAddress.upazila?.name || "",
         buildingNo: selectedAddress.house || "",
         address: selectedAddress.address || "",
-        landmark: selectedAddress.landmark || ""
+        landmark: selectedAddress.landmark || "",
+      };
+    } else {
+      if (!validate()) {
+        toast.error("অনুগ্রহ করে সঠিক তথ্য দিয়ে ফর্মটি পূরণ করুন");
+        return;
       }
-    : {
-        fullName: formData.fullName || "",
-        phoneNumber: formData.phone || "",
-        region: (divisions.find(d => d._id === formData.division)?.name) || "",
-        city: (districts.find(d => d._id === formData.district)?.name) || "",
-        area: (upazilas.find(u => u._id === formData.upazila)?.name) || "",
-        buildingNo: formData.house || "",
-        address: formData.address || "",
-        landmark: formData.landmark || ""
+      deliveryData = {
+        fullName: formData.fullName.trim(),
+        phoneNumber: formData.phone.trim(),
+        region: selectedDistrict?.division?.name || "", // জেলা থেকে নিজে থেকে আসে
+        city: selectedDistrict?.name || "",
+        area: "",
+        buildingNo: formData.house.trim(), // House No / Floor / Street / Village
+        address: "",
+        landmark: "",
+      };
+    }
+
+    if (!deliveryData.region || !deliveryData.city) {
+      toast.error("জেলা ঠিকভাবে পাওয়া যায়নি, আবার সিলেক্ট করুন");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const orderData = {
+        user: user ? user._id : "guest",
+        items: cartItems.map((item) => ({
+          productId: item._id || item.id,
+          quantity: item.quantity || 1,
+          selectedColor: item.selectedColor || null,
+        })),
+        deliveryInfo: deliveryData,
+        fbp: getCookie("_fbp"),
+        fbc: getCookie("_fbc"),
+        email: user?.email || null,
       };
 
-  // ৩. অর্ডার সাবমিশন প্রসেস
-  try {
-    // const orderData = {
-    //   user: user ? user._id : "guest",
-    //   items: cartItems.map(item => ({
-    //     productId: item._id || item.id,
-    //     quantity: item.quantity || 1,
-    //     selectedColor: item.selectedColor || null
-    //   })),
-    //   deliveryInfo: deliveryData
-    // };
+      const { data } = await api.post("/api/orders", orderData);
 
-    // Facebook cookies read করার helper
-const getCookie = (name) => {
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop().split(";").shift();
-  return null;
-};
+      setGlobalCartItems((prev) => prev.filter((item) => !(item.selected && item.inStock)));
 
-const orderData = {
-  user: user ? user._id : "guest",
-  items: cartItems.map(item => ({
-    productId: item._id || item.id,
-    quantity: item.quantity || 1,
-    selectedColor: item.selectedColor || null
-  })),
-  deliveryInfo: deliveryData,
-  fbp: getCookie("_fbp"),
-  fbc: getCookie("_fbc"),
-  email: user?.email || null,
-};
+      toast.success("Order confirmed successfully! 🛍️", {
+        duration: 2000,
+        style: { borderRadius: "12px", background: "#333", color: "#fff" },
+      });
 
-    const { data } = await api.post("/api/orders", orderData);
-
-    // কার্ড ক্লিয়ার করা
-    setGlobalCartItems(prev =>
-      prev.filter(item => !(item.selected && item.inStock))
-    );
-
-    toast.success('Order confirmed successfully! 🛍️', {
-      duration: 2000,
-      style: {
-        borderRadius: '12px',
-        background: '#333',
-        color: '#fff',
-      },
-    });
-
-    navigate("/order-success", {
-      state: { order: data.order },
-      replace: true
-    });
-
-  } catch (error) {
-    toast.error("অর্ডার ব্যর্থ হয়েছে: " + (error.response?.data?.message || "আবার চেষ্টা করুন"), {
-      duration: 4000,
-      style: {
-        borderRadius: '12px',
-        background: '#ef4444',
-        color: '#fff',
-      },
-    });
-  }
-};
-
-
-// Online Payment & Cash On Delivery integration kaj korbe
-// const handleConfirmOrder = async () => {
-//   // ১. ভ্যালিডেশন (আগের মতোই থাকবে)
-//   if (!selectedAddress) {
-//     const newErrors = {};
-//     if (!formData.fullName?.trim()) newErrors.fullName = "আপনার পুরো নাম লিখুন";
-//     if (!formData.phone?.trim()) newErrors.phone = "ফোন নম্বরটি প্রয়োজন";
-//     if (!formData.division) newErrors.division = "বিভাগ সিলেক্ট করুন";
-//     if (!formData.district) newErrors.district = "জেলা সিলেক্ট করুন";
-//     if (!formData.upazila) newErrors.upazila = "উপজেলা সিলেক্ট করুন";
-//     if (!formData.house?.trim()) newErrors.house = "বাসার ঠিকানা লিখুন";
-
-//     setErrors(newErrors);
-//     if (Object.keys(newErrors).length > 0) {
-//       toast.error("অনুগ্রহ করে সঠিক তথ্য দিয়ে ফর্মটি পূরণ করুন");
-//       return;
-//     }
-//   }
-
-//   // ২. ডেলিভারি ডাটা নির্ধারণ (আগের মতোই)
-//   const deliveryData = selectedAddress
-//     ? {
-//         fullName: selectedAddress.fullName || "",
-//         phoneNumber: selectedAddress.phone || "",
-//         region: selectedAddress.division?.name || "",
-//         city: selectedAddress.district?.name || "",
-//         area: selectedAddress.upazila?.name || "",
-//         buildingNo: selectedAddress.house || "",
-//         address: selectedAddress.address || "",
-//         landmark: selectedAddress.landmark || ""
-//       }
-//     : {
-//         fullName: formData.fullName || "",
-//         phoneNumber: formData.phone || "",
-//         region: (divisions.find(d => d._id === formData.division)?.name) || "",
-//         city: (districts.find(d => d._id === formData.district)?.name) || "",
-//         area: (upazilas.find(u => u._id === formData.upazila)?.name) || "",
-//         buildingNo: formData.house || "",
-//         address: formData.address || "",
-//         landmark: formData.landmark || ""
-//       };
-
-//   // ৩. অর্ডার ডাটা গুছিয়ে পেমেন্ট পেজে পাঠিয়ে দেওয়া
-//   const checkoutPayload = {
-//     items: cartItems.map(item => ({
-//       productId: item._id || item.id,
-//       title: item.title,
-//       image: item.images?.[0],
-//       quantity: item.quantity || 1,
-//       price: item.price,
-//       selectedColor: item.selectedColor || null
-//     })),
-//     deliveryInfo: deliveryData,
-//     itemsTotal,
-//     deliveryFee,
-//     grandTotal
-//   };
-
-//   // পেমেন্ট পেজে নেভিগেট করা
-//   navigate("/payment", { state: checkoutPayload });
-// };
-
-
-
-
-
-
-  const handleRemove = (id) => {
-  if (cartItems.length > 1) {
-    // এখানে item.id এর বদলে item._id ব্যবহার করুন
-    const updated = cartItems.filter((item) => item._id !== id);
-    setCartItems(updated);
-    
-    // ঐচ্ছিক: রিমুভ করার পর একটি টোস্ট দেখাতে পারেন
-    toast.error('আইটেমটি রিমুভ করা হয়েছে');
-  }
-};
-
-// useEffect(() => {
-//   const fetchAddress = async () => {
-//     try {
-//       const res = await api.get("/api/address"); // backend returns { success, data }
-//       const addresses = res.data.data;
-//       setSavedAddresses(addresses);
-//       // setSelectedAddress(addresses.length > 0 ? addresses[0] : null); // default first
-//             setSelectedAddress(null); // প্রথমে unselected
-
-//     } catch (err) {
-//       console.error(err);
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   fetchAddress();
-// }, []);
-
-useEffect(() => {
-  if (!user) {
-    setLoading(false); // guest হলে সরাসরি form দেখাবে
-    return;
-  }
-
-  const fetchAddress = async () => {
-    try {
-      const res = await api.get("/api/address");
-      const addresses = res.data.data;
-      setSavedAddresses(addresses);
-      setSelectedAddress(null);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
+      navigate("/order-success", { state: { order: data.order }, replace: true });
+    } catch (error) {
+      toast.error("অর্ডার ব্যর্থ হয়েছে: " + (error.response?.data?.message || "আবার চেষ্টা করুন"), {
+        duration: 4000,
+        style: { borderRadius: "12px", background: "#ef4444", color: "#fff" },
+      });
+      setSubmitting(false);
     }
   };
 
-  fetchAddress();
-}, [user]);
-
-
+  const handleRemove = (id) => {
+    if (cartItems.length > 1) {
+      setCartItems(cartItems.filter((item) => item._id !== id));
+      toast.error("আইটেমটি রিমুভ করা হয়েছে");
+    }
+  };
 
   if (!cartItems.length) return null;
 
   return (
     <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8 font-sans">
       <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-        {/* LEFT SIDE */}
+        {/* ================= LEFT SIDE ================= */}
         <div className="lg:col-span-2 space-y-6">
-
-          {/* DELIVERY INFORMATION */}
-     {/* ================= DELIVERY SECTION ================= */}
-
-{loading ? (
-  <div className="flex justify-center p-10">
-    <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
-  </div>
-) : savedAddresses.length > 0 && !showForm ? (
-  <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-    <div className="flex justify-between items-center mb-6">
-      <h2 className="text-xl font-bold text-gray-800">Select Delivery Address</h2>
-      <button
-          onClick={() => {
-    setShowForm(true);
-    setSelectedAddress(null);
-  }}
-        aria-label="নতুন ঠিকানা যোগ করুন"
-        className="text-sm font-semibold text-blue-600 hover:text-blue-700 transition"
-      >
-        + Add New
-      </button>
-    </div>
-
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-      {savedAddresses.map((addr) => (
-        <div
-          key={addr._id}
-          onClick={() => setSelectedAddress(addr)}
-          className={`relative p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 ${
-            selectedAddress?._id === addr._id
-              ? "border-blue-500 bg-blue-50/50 shadow-md"
-              : "border-gray-100 bg-gray-50 hover:border-gray-300"
-          }`}
-        >
-          {selectedAddress?._id === addr._id && (
-            <div className="absolute top-3 right-3">
-              <div className="bg-blue-600 rounded-full p-1">
-                <svg
-                  className="w-3 h-3 text-white"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
+          {/* ---------- DELIVERY SECTION ---------- */}
+          {loading ? (
+            <div className="flex justify-center p-10">
+              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-orange-500"></div>
+            </div>
+          ) : savedAddresses.length > 0 && !showForm ? (
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-bold text-gray-800">Select Delivery Address</h2>
+                <button
+                  onClick={() => {
+                    setShowForm(true);
+                    setSelectedAddress(null);
+                  }}
+                  aria-label="নতুন ঠিকানা যোগ করুন"
+                  className="text-sm font-semibold text-orange-600 hover:text-orange-700 transition"
                 >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                </svg>
+                  + Add New
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {savedAddresses.map((addr) => (
+                  <div
+                    key={addr._id}
+                    onClick={() => setSelectedAddress(addr)}
+                    className={`relative p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 ${
+                      selectedAddress?._id === addr._id
+                        ? "border-orange-500 bg-orange-50/50 shadow-md"
+                        : "border-gray-100 bg-gray-50 hover:border-gray-300"
+                    }`}
+                  >
+                    {selectedAddress?._id === addr._id && (
+                      <div className="absolute top-3 right-3 bg-orange-500 rounded-full p-1">
+                        <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </div>
+                    )}
+                    <p className="font-bold text-gray-800 mb-1">{addr.fullName}</p>
+                    <div className="flex items-center text-sm text-gray-700 mb-1">
+                      <span className="opacity-70 mr-1">📞</span> {addr.phone}
+                    </div>
+                    <p className="text-sm text-gray-600 leading-relaxed">
+                      {addr.house && <span>{addr.house}, </span>}
+                      {addr.address}
+                    </p>
+                    <p className="text-xs text-gray-500 mt-2 uppercase tracking-wide">
+                      {[addr.upazila?.name, addr.district?.name, addr.division?.name].filter(Boolean).join(" • ")}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-xl font-bold text-gray-800">Delivery Information</h2>
+                {savedAddresses.length > 0 && (
+                  <button
+                    onClick={() => setShowForm(false)}
+                    className="text-sm font-semibold text-orange-600 hover:text-orange-700 transition"
+                  >
+                    ← সেভ করা ঠিকানা
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Name */}
+                <div>
+                  <label className="text-sm font-semibold text-gray-700 mb-1.5 block">পুরো নাম</label>
+                  <input
+                    name="fullName"
+                    type="text"
+                    autoComplete="name"
+                    placeholder="আপনার নাম"
+                    value={formData.fullName}
+                    onChange={handleChange}
+                    className={inputClass(errors.fullName)}
+                  />
+                  {errors.fullName && <p className="text-red-500 text-xs mt-1">{errors.fullName}</p>}
+                </div>
+
+                {/* Phone */}
+                <div>
+                  <label className="text-sm font-semibold text-gray-700 mb-1.5 block">মোবাইল নম্বর</label>
+                  <input
+                    name="phone"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={11}
+                    autoComplete="tel"
+                    placeholder="01XXXXXXXXX"
+                    value={formData.phone}
+                    onChange={handleChange}
+                    className={inputClass(errors.phone)}
+                  />
+                  {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone}</p>}
+                </div>
+
+                {/* District */}
+                <div className="sm:col-span-2">
+                  <label className="text-sm font-semibold text-gray-700 mb-1.5 block">জেলা</label>
+                  <select
+                    name="district"
+                    value={formData.district}
+                    onChange={handleChange}
+                    className={inputClass(errors.district)}
+                  >
+                    <option value="">জেলা সিলেক্ট করুন</option>
+                    <optgroup label="ঢাকা সিটি">
+                      <option value="dhaka_north">Dhaka North (ঢাকা উত্তর)</option>
+                      <option value="dhaka_south">Dhaka South (ঢাকা দক্ষিণ)</option>
+                    </optgroup>
+                    <optgroup label="সব জেলা">
+                      {districts.map((d) => (
+                        <option key={d._id} value={d._id}>
+                          {norm(d.name) === "dhaka" ? "Dhaka (সাভার, কেরানীগঞ্জ ও অন্যান্য এলাকা)" : d.name}
+                          {norm(d.name) !== "dhaka" && d.bn_name ? ` (${d.bn_name})` : ""}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                  {errors.district && <p className="text-red-500 text-xs mt-1">{errors.district}</p>}
+                </div>
+
+                {/* Full address */}
+                <div className="sm:col-span-2">
+                  <label className="text-sm font-semibold text-gray-700 mb-1.5 block">
+                    House No / Floor / Street / Village
+                  </label>
+                  <textarea
+                    name="house"
+                    rows={3}
+                    placeholder="বাড়ি নম্বর, ফ্লোর, রাস্তা, গ্রাম/এলাকা, থানা ইত্যাদি"
+                    value={formData.house}
+                    onChange={handleChange}
+                    className={`${inputClass(errors.house)} h-auto py-3 resize-none`}
+                  />
+                  {errors.house && <p className="text-red-500 text-xs mt-1">{errors.house}</p>}
+                </div>
               </div>
             </div>
           )}
-          <p className="font-bold text-gray-800 mb-1">{addr.fullName}</p>
-          <div className="flex items-center text-sm text-gray-700 mb-1">
-            <span className="opacity-70 mr-1">📞</span> {addr.phone}
-          </div>
-          <p className="text-sm text-gray-600 leading-relaxed">
-            {addr.house && <span>{addr.house}, </span>}
-            {addr.address}
-          </p>
-          <p className="text-xs text-gray-500 mt-2 uppercase tracking-wide">
-            {addr.upazila?.name} • {addr.district?.name} • {addr.division?.name}
-          </p>
-        </div>
-      ))}
-    </div>
-  </div>
-) : (
-  // Show delivery form either savedAddresses empty বা showForm true হলে
-  <DeliveryForm 
-    formData={formData}
-    setFormData={setFormData}
-    errors={errors}
-    setErrors={setErrors}
-    divisions={divisions}
-    setDivisions={setDivisions}
-    districts={districts}
-    setDistricts={setDistricts}
-    upazilas={upazilas}
-    setUpazilas={setUpazilas}
-    handleChange={handleChange}
-  />
-)}
 
-          {/* PACKAGE PRODUCTS */}
+          {/* ---------- PACKAGE PRODUCTS ---------- */}
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-                        <div className="flex justify-between items-center mb-4">
-  <h2 className="text-lg font-bold text-gray-800">Package 1 of {cartItems.length}</h2>
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-bold text-gray-800">Package 1 of {cartItems.length}</h2>
               <p className="text-sm text-gray-500 italic">
                 Shipped by <span className="font-semibold text-green-400 not-italic">SteadFast</span>
               </p>
             </div>
 
-              <p className="text-sm font-medium text-gray-700">Delivery or Pickup</p>
-    {/* {cartItems.map((product) => {
-              
+            <p className="text-sm font-medium text-gray-700 mb-2">Delivery or Pickup</p>
 
-              return (
+            {allFreeDelivery && (
+              <div className="w-full sm:w-72 border-2 border-green-500 rounded-lg p-4 bg-green-50/20 relative mb-2">
+                <div className="flex items-start gap-3">
+                  <div className="w-5 h-5 bg-green-500 rounded-full flex items-center justify-center mt-0.5">
+                    <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="font-bold text-gray-800 text-sm italic leading-none mb-1">FREE</p>
+                    <p className="text-gray-600 text-[13px]">Standard Delivery</p>
+                    <p className="mt-4 text-gray-500 text-xs font-medium">3-5 কার্যদিবসের মধ্যে ডেলিভারি</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {hasPaidDelivery && (
               <div className="w-full sm:w-72 border-2 border-cyan-500 rounded-lg p-4 bg-cyan-50/20 relative">
                 <div className="flex items-start gap-3">
                   <div className="w-5 h-5 bg-cyan-500 rounded-full flex items-center justify-center mt-0.5">
@@ -655,131 +479,68 @@ useEffect(() => {
                     </svg>
                   </div>
                   <div>
-                     {!product.deliveryEnabled && (
-                    <p className="font-bold text-gray-800 text-sm italic leading-none mb-1">
-                      FREE</p>
-                    )}
-
-
+                    <p className="font-bold text-gray-800 text-sm italic leading-none mb-1">Delivery Fee Applied</p>
                     <p className="text-gray-600 text-[13px]">Standard Delivery</p>
                     <p className="mt-4 text-gray-500 text-xs font-medium">3-5 কার্যদিবসের মধ্যে ডেলিভারি</p>
                   </div>
                 </div>
               </div>
-               );
-            })} */}
+            )}
 
-            {hasFreeDelivery && (
-  <div className="w-full sm:w-72 border-2 border-green-500 rounded-lg p-4 bg-green-50/20 relative">
-    <div className="flex items-start gap-3">
-      <div className="w-5 h-5 bg-green-500 rounded-full flex items-center justify-center mt-0.5">
-        <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-        </svg>
-      </div>
-      <div>
-        <p className="font-bold text-gray-800 text-sm italic leading-none mb-1">
-          FREE
-        </p>
-        <p className="text-gray-600 text-[13px]">Standard Delivery</p>
-        <p className="mt-4 text-gray-500 text-xs font-medium">
-          3-5 কার্যদিবসের মধ্যে ডেলিভারি
-        </p>
-      </div>
-    </div>
-  </div>
-)}
+            {cartItems.map((product) => {
+              const discount = product.oldprice
+                ? Math.round(((product.oldprice - product.price) / product.oldprice) * 100)
+                : 0;
 
-{hasPaidDelivery && (
-  <div className="w-full sm:w-72 border-2 border-cyan-500 rounded-lg p-4 bg-cyan-50/20 relative">
-    <div className="flex items-start gap-3">
-      <div className="w-5 h-5 bg-cyan-500 rounded-full flex items-center justify-center mt-0.5">
-        <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-        </svg>
-      </div>
-      <div>
-        <p className="font-bold text-gray-800 text-sm italic leading-none mb-1">
-          Delivery Fee Applied
-        </p>
-        <p className="text-gray-600 text-[13px]">Standard Delivery</p>
-        <p className="mt-4 text-gray-500 text-xs font-medium">
-          3-5 কার্যদিবসের মধ্যে ডেলিভারি
-        </p>
-      </div>
-    </div>
-  </div>
-)}
+              return (
+                <div key={product._id} className="flex items-center py-4 border-t border-gray-100 mt-2 gap-3 sm:gap-6">
+                  <div className="w-16 h-16 sm:w-24 sm:h-24 bg-gray-50 rounded-lg shrink-0 flex items-center justify-center border overflow-hidden">
+                    <img src={product.images?.[0]} alt={product.title} className="object-cover w-full h-full" />
+                  </div>
 
-           {cartItems.map((product) => {
-  const discount = product.oldprice
-    ? Math.round(((product.oldprice - product.price) / product.oldprice) * 100)
-    : 0;
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm sm:text-[15px] font-bold text-gray-800 truncate leading-tight">{product.title}</h3>
+                    <p className="text-[10px] sm:text-xs text-gray-500">Color: {product.selectedColor || "N/A"}</p>
 
-  return (
-    <div key={product._id} className="flex items-center py-4 border-t border-gray-100 mt-2 gap-3 sm:gap-6">
-      {/* 1. Image Section */}
-      <div className="w-16 h-16 sm:w-24 sm:h-24 bg-gray-50 rounded-lg shrink-0 flex items-center justify-center border overflow-hidden">
-        <img src={product.images?.[0]} alt={product.title} className="object-cover w-full h-full" />
-      </div>
+                    <div className="flex items-baseline gap-2 mt-1 sm:hidden">
+                      <span className="text-orange-600 font-bold text-base">৳{product.price}</span>
+                      {product.oldprice && (
+                        <span className="text-[12px] font-medium line-through text-gray-400">৳{product.oldprice}</span>
+                      )}
+                    </div>
+                  </div>
 
-      {/* 2. Details Section (Title, Color, Price) */}
-      <div className="flex-1 min-w-0">
-        <h3 className="text-sm sm:text-[15px] font-bold text-gray-800 truncate leading-tight">
-          {product.title}
-        </h3>
-        <p className="text-[10px] sm:text-xs text-gray-500">Color: {product.selectedColor || "N/A"}</p>
-        
-        {/* Price for Mobile (Visible only on small screens) */}
-        <div className="flex items-baseline gap-2 mt-1 sm:hidden">
-          <span className="text-orange-600 font-bold text-base">৳{product.price}</span>
-          {product.oldprice && (
-            <span className="text-[12px] font-medium line-through text-gray-400">৳{product.oldprice}</span>
-          )}
-        </div>
-      </div>
+                  <div className="hidden sm:flex flex-col items-center">
+                    <p className="text-xl text-orange-600 font-black">৳ {product.price}</p>
+                    {product.oldprice && <p className="text-xs line-through text-gray-400">৳ {product.oldprice}</p>}
+                    {discount > 0 && <p className="text-xs font-bold text-green-600">-{discount}%</p>}
+                  </div>
 
-      {/* 3. Desktop Price Section (Hidden on Mobile) */}
-      <div className="hidden sm:flex flex-col items-center">
-        <p className="text-xl text-orange-600 font-black">৳ {product.price}</p>
-        <p className="text-xs line-through text-gray-400">৳ {product.oldprice}</p>
-        <p className="text-xs font-bold text-green-600">-{discount}%</p>
-      </div>
-
-      {/* 4. Quantity and Delete Section */}
-      <div className="flex flex-col items-end gap-1 sm:gap-2 shrink-0">
-        <p className="text-[10px] sm:text-xs">
-          Qty: <span className="font-bold">{product.quantity || 1}</span>
-        </p>
-        <button
-          onClick={() => handleRemove(product._id)}
-          disabled={cartItems.length <= 1}
-          className={`p-1.5 sm:p-2 rounded-full transition-all duration-300 shadow-sm ${
-            cartItems.length > 1
-              ? "bg-gray-50 hover:bg-red-100 text-gray-400 hover:text-red-500"
-              : "bg-gray-50 text-gray-200 cursor-not-allowed opacity-50"
-          }`}
-        >
-          <Trash2 size={16} className="sm:w-5 sm:h-5" />
-        </button>
-      </div>
-    </div>
-  );
-})}
+                  <div className="flex flex-col items-end gap-1 sm:gap-2 shrink-0">
+                    <p className="text-[10px] sm:text-xs">
+                      Qty: <span className="font-bold">{product.quantity || 1}</span>
+                    </p>
+                    <button
+                      onClick={() => handleRemove(product._id)}
+                      disabled={cartItems.length <= 1}
+                      aria-label="আইটেম রিমুভ করুন"
+                      className={`p-1.5 sm:p-2 rounded-full transition-all duration-300 shadow-sm ${
+                        cartItems.length > 1
+                          ? "bg-gray-50 hover:bg-red-100 text-gray-400 hover:text-red-500"
+                          : "bg-gray-50 text-gray-200 cursor-not-allowed opacity-50"
+                      }`}
+                    >
+                      <Trash2 size={16} className="sm:w-5 sm:h-5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* RIGHT SIDE SUMMARY */}
+        {/* ================= RIGHT SIDE SUMMARY ================= */}
         <div className="space-y-6">
-          {/* PROMOTION BOX */}
-          {/* <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
-            <h3 className="text-lg font-semibold text-gray-800 mb-4">Promotion</h3>
-            <div className="flex gap-2">
-              <input type="text" placeholder="Enter Promo Code" className="flex-1 p-2.5 border border-gray-300 rounded-lg focus:outline-none" />
-              <button aria-label="কুপন প্রয়োগ করুন" className="bg-orange-500 hover:bg-orange-600 text-white font-semibold px-4 py-2 rounded-lg transition text-sm">APPLY</button>
-            </div>
-          </div> */}
-
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
             <div className="flex justify-between mb-2">
               <span>Items Total ({cartItems.length} Item)</span>
@@ -788,16 +549,14 @@ useEffect(() => {
 
             <div className="flex justify-between mb-4">
               <span>Delivery Fee</span>
-              <span className="text-green-600 font-semibold">
-       <span className="text-orange-600 font-semibold">
-         {formData.division
-        ? deliveryFee > 0
-          ? `৳ ${deliveryFee}`
-          : "Free"
-        : "Select Region"}
-  </span>
+              <span className="text-orange-600 font-semibold">
+                {locationChosen ? (deliveryFee > 0 ? `৳ ${deliveryFee}` : "Free") : "Select District"}
               </span>
             </div>
+
+            {locationChosen && deliveryFee > 0 && districtName && (
+              <p className="text-xs text-gray-400 -mt-2 mb-4 text-right">{districtName}-এ ডেলিভারি চার্জ</p>
+            )}
 
             <div className="flex justify-between border-t pt-4">
               <span className="font-bold">Total</span>
@@ -806,17 +565,16 @@ useEffect(() => {
 
             <button
               onClick={handleConfirmOrder}
-              className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-4 rounded-xl mt-6"
+              disabled={submitting}
+              className="w-full bg-orange-500 hover:bg-orange-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl mt-6 transition-colors"
             >
-              Confirm Order
+              {submitting ? "অর্ডার হচ্ছে..." : "Confirm Order"}
             </button>
           </div>
         </div>
-
       </div>
     </div>
   );
 };
 
 export default Checkout;
-

@@ -1,6 +1,6 @@
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
-import DeliveryFee from "../models/DeliveryFee.js";
+import { getDeliveryFeeForCity } from "./deliveryFeeController.js";
 import axios from "axios";
 
 
@@ -177,20 +177,16 @@ export const createOrder = async (req, res) => {
         quantity: item.quantity,
         profit,
         selectedColor: item.selectedColor || null,
+        deliveryEnabled: product.deliveryEnabled !== false, // false হলেই Free Delivery
         images: product.images || []
       });
     }
 
-    // 🚚 DELIVERY FEE FROM DATABASE (always backend-controlled)
-    const deliveryZone = await DeliveryFee.findOne({
-      region: deliveryInfo.region // region ID from frontend
-    });
-
-    if (!deliveryZone) {
-      return res.status(400).json({ message: "Invalid delivery region" });
-    }
-
-    const deliveryFee = deliveryZone.fee;
+    // 🚚 DELIVERY FEE (সবসময় backend থেকে হিসাব হয়)
+    // জেলা "Dhaka" হলে ঢাকার ভেতরের fee, নাহলে বাইরের fee — admin panel এর Delivery Fee পেজ থেকে বদলানো যায়
+    // যে product এ deliveryEnabled নেই সেটা free delivery; সব product free হলে fee 0
+    const chargeDelivery = orderItems.some((it) => it.deliveryEnabled);
+    const deliveryFee = chargeDelivery ? await getDeliveryFeeForCity(deliveryInfo.city) : 0;
 
     // Calculate totalAmount backend-side
     const totalAmount = subtotal + deliveryFee;

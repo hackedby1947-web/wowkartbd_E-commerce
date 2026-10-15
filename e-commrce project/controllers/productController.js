@@ -1,4 +1,5 @@
 
+import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import { uploadImage } from "./uploadController.js";
 
@@ -587,5 +588,24 @@ export const getMyReviews = async (req, res) => {
       success: false,
       message: "Failed to fetch reviews"
     });
+  }
+};
+
+
+// GET /api/products/delivery-flags?ids=id1,id2
+// → { "<productId>": true/false }  (true = delivery charge লাগবে, false = Free Delivery)
+// checkout এ cart এ থাকা পুরনো product data যেন বাসি না থাকে সেজন্য
+export const getDeliveryFlags = async (req, res) => {
+  try {
+    const ids = String(req.query.ids || "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .slice(0, 50);
+
+    const products = await Product.find({ _id: { $in: ids } }).select("deliveryEnabled").lean();
+    res.json(Object.fromEntries(products.map((p) => [p._id.toString(), p.deliveryEnabled !== false])));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
   }
 };

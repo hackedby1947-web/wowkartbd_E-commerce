@@ -54,8 +54,8 @@ const sections = [
     title: "রিটার্ন ও রিফান্ড",
     content: [
       "পণ্য পাওয়ার ৭২ ঘণ্টার মধ্যে সমস্যা জানালে বিনামূল্যে Replacement দেওয়া হবে।",
-      "ব্যবহার করা বা ধোয়া পণ্য রিটার্ন গ্রহণযোগ্য নয়।",
-      "পণ্যের ট্যাগ ও অরিজিনাল প্যাকেজিং অক্ষত থাকতে হবে।",
+      "ব্যবহারকৃত বা ক্ষতিগ্রস্ত পণ্য রিটার্ন গ্রহণযোগ্য নয়।",
+      "পণ্যের বক্স, ট্যাগ ও সব অ্যাকসেসরিজ অক্ষত থাকতে হবে।",
       "Replacement-এর ক্ষেত্রে Return Shipping চার্জ আমরাই বহন করব।",
       "বিশেষ ক্ষেত্রে Store Credit বা টাকা ফেরত দেওয়া হয় — প্রক্রিয়া ৫–৭ কার্যদিবসের মধ্যে সম্পন্ন হবে।",
     ],
@@ -99,33 +99,33 @@ export default function TermsAndConditions() {
   const [openSection, setOpenSection] = useState(null);
 
   return (
-    <div className="bg-stone-950 text-stone-100">
+    <div className="min-h-screen bg-[#FBF4EC] text-[#022043]">
 
       {/* ── Hero ── */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-stone-950 via-amber-950 to-stone-950 px-6 py-20 text-center">
+      <section className="relative overflow-hidden bg-[#022043] px-6 py-16 md:py-20 text-center">
         <div
-          className="pointer-events-none absolute inset-0 opacity-10"
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{
             backgroundImage:
-              "repeating-linear-gradient(45deg,#d97706 0,#d97706 1px,transparent 1px,transparent 14px)",
+              "repeating-linear-gradient(45deg,#FC6701 0,#FC6701 1px,transparent 1px,transparent 14px)",
           }}
         />
-        <p className="relative mb-4 text-xs tracking-[0.4em] text-amber-500 uppercase">
-          ✦ RoyalcartX ✦
+        <p className="relative mb-4 text-xs tracking-[0.35em] text-[#FC6701] uppercase font-semibold">
+          ✦ WowkartBD ✦
         </p>
-        <h1 className="relative mb-4 text-5xl md:text-6xl font-bold leading-tight text-stone-100">
+        <h1 className="relative mb-4 text-4xl md:text-5xl font-extrabold leading-tight text-white">
           শর্তাবলী
           <br />
-          <span className="text-amber-400 italic">ও নিয়মনীতি</span>
+          <span className="text-[#FC6701]">ও নিয়মনীতি</span>
         </h1>
-        <p className="relative mx-auto mb-8 max-w-md text-base leading-relaxed text-stone-400">
+        <p className="relative mx-auto mb-8 max-w-md text-base leading-relaxed text-gray-300">
           আমাদের সেবা ব্যবহারের আগে অনুগ্রহ করে এই শর্তাবলী মনোযোগ দিয়ে পড়ুন।
         </p>
         <div className="relative flex flex-wrap justify-center gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-600/50 px-5 py-2 text-sm text-amber-500">
-            📅 সর্বশেষ আপডেট: মে ২০২৬
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#FC6701]/50 bg-[#FC6701]/10 px-5 py-2 text-sm text-[#FC6701] font-medium">
+            📅 সর্বশেষ আপডেট: অক্টোবর ২০২৬
           </span>
-          <span className="inline-flex items-center gap-2 rounded-full border border-stone-700 px-5 py-2 text-sm text-stone-400">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-2 text-sm text-gray-300">
             ⏱️ পড়তে সময় লাগবে: ~৩ মিনিট
           </span>
         </div>
@@ -134,9 +134,9 @@ export default function TermsAndConditions() {
       <div className="mx-auto max-w-3xl px-4 py-12">
 
         {/* Intro notice */}
-        <div className="mb-10 rounded-2xl border border-amber-600/30 bg-amber-900/10 px-6 py-5">
-          <p className="text-sm leading-relaxed text-amber-200/80">
-            <span className="font-semibold text-amber-400">⚠️ গুরুত্বপূর্ণ:</span>{" "}
+        <div className="mb-10 rounded-2xl border border-[#FC6701]/30 bg-[#FC6701]/5 px-6 py-5">
+          <p className="text-sm leading-relaxed text-gray-700">
+            <span className="font-semibold text-[#FC6701]">⚠️ গুরুত্বপূর্ণ:</span>{" "}
             আমাদের ওয়েবসাইট ব্যবহার করে কেনাকাটা করার মাধ্যমে আপনি স্বয়ংক্রিয়ভাবে
             নিচের সকল শর্তাবলী মেনে নিচ্ছেন বলে গণ্য হবে।
           </p>
@@ -147,25 +147,25 @@ export default function TermsAndConditions() {
           {sections.map((s) => (
             <div
               key={s.id}
-              className={`overflow-hidden rounded-2xl border bg-stone-900 transition-colors duration-200 ${
+              className={`overflow-hidden rounded-2xl border bg-white shadow-sm transition-colors duration-200 ${
                 openSection === s.id
-                  ? "border-amber-600/60"
-                  : "border-stone-800"
+                  ? "border-[#FC6701]/50"
+                  : "border-[#F3E6DA]"
               }`}
             >
               <button
                 onClick={() =>
                   setOpenSection(openSection === s.id ? null : s.id)
                 }
-                className="flex w-full items-center gap-4 px-6 py-5 text-left transition-colors hover:bg-stone-800"
+                className="flex w-full items-center gap-4 px-5 sm:px-6 py-4 sm:py-5 text-left transition-colors hover:bg-[#FBF4EC]/80"
               >
                 <span className="text-2xl">{s.icon}</span>
-                <span className="flex-1 text-base font-semibold text-stone-100">
+                <span className="flex-1 text-base font-semibold text-[#022043]">
                   {s.title}
                 </span>
                 <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-stone-700 text-xl font-light text-amber-500 transition-transform duration-300 ${
-                    openSection === s.id ? "rotate-45 border-amber-500" : ""
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 text-xl font-light text-[#FC6701] transition-transform duration-300 ${
+                    openSection === s.id ? "rotate-45 border-[#FC6701]" : ""
                   }`}
                 >
                   +
@@ -173,12 +173,12 @@ export default function TermsAndConditions() {
               </button>
 
               {openSection === s.id && (
-                <div className="border-t border-stone-800 px-6 py-5">
+                <div className="border-t border-[#F3E6DA] px-5 sm:px-6 py-5">
                   <ul className="space-y-3">
                     {s.content.map((item, i) => (
                       <li key={i} className="flex items-start gap-3">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                        <p className="text-sm leading-relaxed text-stone-400">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FC6701]" />
+                        <p className="text-sm leading-relaxed text-gray-600">
                           {item}
                         </p>
                       </li>
@@ -190,47 +190,44 @@ export default function TermsAndConditions() {
           ))}
         </div>
 
-        {/* Expand All hint */}
-        <p className="mt-6 text-center text-xs text-stone-600">
+        <p className="mt-6 text-center text-xs text-gray-500">
           প্রতিটি বিভাগে ক্লিক করলে বিস্তারিত দেখতে পাবেন
         </p>
 
         {/* Agreement box */}
-        <div className="mt-12 rounded-2xl border border-stone-800 bg-stone-900 px-8 py-8 text-center">
+        <div className="mt-12 rounded-2xl border border-[#F3E6DA] bg-white px-6 sm:px-8 py-8 text-center shadow-sm">
           <p className="text-2xl mb-3">🤝</p>
-          <h2 className="mb-3 text-xl font-bold text-stone-100">
+          <h2 className="mb-3 text-xl font-bold text-[#022043]">
             আমাদের সাথে কেনাকাটা করুন নিশ্চিন্তে
           </h2>
-          <p className="mb-6 text-sm leading-relaxed text-stone-400">
+          <p className="mb-6 text-sm leading-relaxed text-gray-600">
             কোনো প্রশ্ন বা অসুবিধা হলে আমাদের সাথে যোগাযোগ করুন।
             <br />
             আমরা সবসময় আপনার পাশে আছি।
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <a
-              href="https://wa.me/880XXXXXXXXXX"
+              href="https://wa.me/8801304895262"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-6 py-3 text-sm font-semibold text-stone-950 transition-colors hover:bg-amber-400"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#FC6701] hover:bg-[#e05a00] px-6 py-3 text-sm font-semibold text-white transition-colors"
             >
               📱 WhatsApp করুন
             </a>
             <a
-              href="mailto:support@royalcartx.com"
-              className="inline-flex items-center gap-2 rounded-xl border border-stone-700 px-6 py-3 text-sm font-medium text-stone-300 transition-colors hover:border-amber-500 hover:text-amber-400"
+              href="mailto:info@wowkartbd.com"
+              className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-6 py-3 text-sm font-medium text-gray-700 hover:border-[#FC6701] hover:text-[#FC6701] transition-colors"
             >
               ✉️ ইমেইল করুন
             </a>
           </div>
         </div>
 
-        {/* Bottom note */}
-        <p className="mt-8 text-center text-xs leading-relaxed text-stone-600">
-          এই শর্তাবলী পরিবর্তনের অধিকার RoyalcartX কর্তৃপক্ষ সংরক্ষণ করে।
+        <p className="mt-8 text-center text-xs leading-relaxed text-gray-500">
+          এই শর্তাবলী পরিবর্তনের অধিকার WowkartBD কর্তৃপক্ষ সংরক্ষণ করে।
           <br />
           পরিবর্তন হলে ওয়েবসাইটে জানানো হবে।
         </p>
-
       </div>
     </div>
   );

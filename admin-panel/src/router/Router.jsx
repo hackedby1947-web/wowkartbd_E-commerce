@@ -43,6 +43,7 @@ import Settings from "../pages/Settings";
 import Messages from "../components/messages/Messages";
 import LiveVisitor from "../visitorTracker/LiveVisitor";
 import Banner from "../components/Banner";
+import DeliveryFee from "../components/DeliveryFee";
 import Tickets from "../components/messages/Tickets";
 
 export const router = createBrowserRouter([
@@ -73,6 +74,7 @@ export const router = createBrowserRouter([
       // page create kora hoynai
       { path: "marketing", element: <Analytics /> },
       { path: "banners", element: <Banner /> },
+      { path: "deliveryfee", element: <DeliveryFee /> },
       { path: "tickets", element: <Tickets /> },
       { path: "shop", element: <Analytics /> },
 
