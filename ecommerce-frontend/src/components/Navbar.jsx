@@ -12,7 +12,7 @@ function LogoMark() {
   return (
     <span className="flex items-center gap-1.5">
       <span className="w-8 h-8 rounded-md bg-[#F26A1B] text-white flex items-center justify-center text-lg font-extrabold leading-none">
-        W
+        <img src="/logo.png" />
       </span>
       <span className="text-[26px] font-extrabold tracking-tight text-[#1B1B1B] leading-none">{BRAND}</span>
     </span>
@@ -54,7 +54,7 @@ export default function Navbar() {
         <div className="hidden md:flex max-w-7xl mx-auto px-6 py-3 items-center justify-between border-b border-white/10">
           <Link to="/" aria-label="home" className="flex items-center gap-2">
             <div className="w-9 h-9 rounded-xl overflow-hidden">
-              <img src="/favicon.svg" alt={BRAND} className="w-full h-full object-cover" />
+              <img src="/logo.png" alt={BRAND} className="w-full h-full object-cover" />
             </div>
             <h1 className="text-xl font-bold text-white">{BRAND}</h1>
           </Link>
