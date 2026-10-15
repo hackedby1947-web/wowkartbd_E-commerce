@@ -1,9 +1,10 @@
 import { useCart } from "../context/CartContext";
-import { ShoppingCart, User, Search, Menu, X } from "lucide-react";
+import { ShoppingCart, ShoppingBag, User, Search, Menu, X, Phone } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useState } from "react";
 import BottomNav from "./BottomNav";
+import useCategories from "../hooks/useCategories";
 
 // ব্র্যান্ড নাম — লোগো ইমেজ থাকলে নিচের LogoMark এর জায়গায় <img src="/logo.svg" /> বসান
 const BRAND = "WowkartBD";
@@ -12,12 +13,15 @@ function LogoMark() {
   return (
     <span className="flex items-center gap-1.5">
       <span className="w-8 h-8 rounded-md bg-[#F26A1B] text-white flex items-center justify-center text-lg font-extrabold leading-none">
-        <img src="/logo.png" />
+        <img src="/logo.png" alt="" />
       </span>
       <span className="text-[26px] font-extrabold tracking-tight text-[#1B1B1B] leading-none">{BRAND}</span>
     </span>
   );
 }
+
+// Header এ দেখানো support নম্বর — নিজের নম্বর বসান
+const SUPPORT_PHONE = "+8801304895262";
 
 const MENU_LINKS = [
   { to: "/", label: "Home" },
@@ -30,6 +34,7 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const { cartItems } = useCart();
+  const { data: categories = [] } = useCategories();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -45,51 +50,90 @@ export default function Navbar() {
   const handleKeyDown = (e) => e.key === "Enter" && executeSearch();
 
   const cartCount = cartItems.reduce((acc, item) => acc + (item.quantity || 1), 0);
+  const cartTotal = cartItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (item.quantity || 1), 0);
 
   return (
     <>
       {/* id="main-navbar" রাখতে হবে — Message.jsx এটা দিয়ে height হিসাব করে */}
-      <nav id="main-navbar" className="sticky top-0 z-50 bg-[#FBF4EC] md:bg-indigo-900 shadow-sm md:shadow-md font-nova">
+      <nav id="main-navbar" className="sticky top-0 z-50 bg-[#FBF4EC] md:bg-white shadow-sm md:shadow-md font-nova">
         {/* ---------- DESKTOP ---------- */}
-        <div className="hidden md:flex max-w-7xl mx-auto px-6 py-3 items-center justify-between border-b border-white/10">
-          <Link to="/" aria-label="home" className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-xl overflow-hidden">
-              <img src="/logo.png" alt={BRAND} className="w-full h-full object-cover" />
-            </div>
-            <h1 className="text-xl font-bold text-white">{BRAND}</h1>
-          </Link>
+        <div className="hidden md:block">
+          {/* উপরের সাদা বার: logo | search | support | account | cart */}
+          <div className="bg-white">
+            <div className="max-w-7xl mx-auto px-6 py-4 flex items-center gap-10">
+              <Link to="/" aria-label="home" className="flex items-center gap-2 shrink-0">
+                <img src="/logo.png" alt={BRAND} className="h-11 w-11 object-contain" />
+                <span className="text-[28px] font-extrabold tracking-tight text-[#1B1B1B] leading-none">{BRAND}</span>
+              </Link>
 
-          <div className="flex items-center gap-8">
-            <div className="relative">
-              <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search products..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={handleKeyDown}
-                className="w-80 pl-11 pr-5 py-2 bg-gray-100 rounded-full focus:outline-none focus:ring-2 focus:ring-orange-400 transition-all text-gray-800"
-              />
-            </div>
-            <div className="flex gap-6 font-medium text-white">
-              {MENU_LINKS.map((l) => (
-                <Link key={l.to} to={l.to} className="hover:text-orange-300">{l.label}</Link>
-              ))}
+              <div className="flex flex-1 max-w-2xl h-12 border border-gray-200 rounded-md overflow-hidden bg-white focus-within:border-[#F26A1B] transition-colors">
+                <input
+                  type="text"
+                  placeholder="Search for products..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  className="flex-1 px-5 text-[15px] text-gray-800 placeholder:text-gray-500 focus:outline-none bg-transparent"
+                />
+                <button
+                  onClick={executeSearch}
+                  aria-label="Search"
+                  className="w-16 bg-[#F26A1B] hover:bg-[#e05f14] text-white flex items-center justify-center transition-colors"
+                >
+                  <Search size={22} />
+                </button>
+              </div>
+
+              <div className="ml-auto flex items-center gap-8 shrink-0">
+                <div className="flex items-center gap-3">
+                  <Phone size={26} strokeWidth={1.6} className="text-[#2A2622]" />
+                  <div className="leading-tight">
+                    <p className="text-[11px] text-gray-500">Support</p>
+                    <p className="text-[14px] font-bold text-[#1B1B1B]">{SUPPORT_PHONE}</p>
+                  </div>
+                </div>
+
+                <button onClick={handleProfileClick} aria-label="প্রোফাইল দেখুন" className="flex items-center gap-3 text-left">
+                  <User size={26} strokeWidth={1.6} className="text-[#2A2622]" />
+                  <div className="leading-tight">
+                    <p className="text-[11px] text-gray-500">Account</p>
+                    <p className="text-[14px] font-bold text-[#1B1B1B]">{isAuthenticated ? "My Profile" : "Sign In"}</p>
+                  </div>
+                </button>
+
+                <Link to="/cart" aria-label="কার্ট দেখুন" className="flex items-center gap-3">
+                  <span className="relative w-12 h-12 rounded-full bg-[#FBF4EC] flex items-center justify-center text-[#2A2622]">
+                    <ShoppingBag size={22} strokeWidth={1.6} />
+                    <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-white border border-[#F3E6DA] text-[11px] font-bold text-[#1B1B1B] flex items-center justify-center">
+                      {cartCount}
+                    </span>
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-[11px] text-gray-500">Cart</p>
+                    <p className="text-[14px] font-bold text-[#1B1B1B]">৳{cartTotal}</p>
+                  </div>
+                </Link>
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-5">
-            <Link to="/cart" aria-label="কার্ট দেখুন" className="relative">
-              <ShoppingCart size={24} className="text-slate-100 hover:text-orange-300" />
-              {cartCount > 0 && (
-                <span className="absolute -top-2 -right-2 bg-[#F26A1B] text-white text-xs w-5 h-5 flex items-center justify-center rounded-full border-2 border-indigo-900">
-                  {cartCount}
-                </span>
-              )}
-            </Link>
-            <button onClick={handleProfileClick} aria-label="প্রোফাইল দেখুন" className="text-white hover:text-orange-300">
-              <User size={24} />
-            </button>
+          {/* নিচের কালো মেনু বার: Home | category গুলো (admin থেকে আসে) | Return & Refund policy */}
+          <div className="bg-[#2B2B2B]">
+            <ul className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-center gap-10 text-[15px] font-bold text-white">
+              <li>
+                <Link to="/" className="hover:text-[#F26A1B] transition-colors">Home</Link>
+              </li>
+              {categories.slice(0, 6).map((c) => (
+                <li key={c.name}>
+                  <Link to={`/?category=${encodeURIComponent(c.name)}`} className="hover:text-[#F26A1B] transition-colors">
+                    {c.name}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link to="/refund-policy" className="hover:text-[#F26A1B] transition-colors">Return &amp; Refund policy</Link>
+              </li>
+            </ul>
           </div>
         </div>
 
