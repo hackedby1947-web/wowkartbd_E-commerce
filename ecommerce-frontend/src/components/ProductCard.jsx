@@ -23,7 +23,7 @@ export default function ProductCard({ prod, isPopular = false }) {
   return (
     <article className="flex flex-col bg-white rounded-2xl border border-[#F3E6DA] p-2.5 font-nova">
       <Link to={`/product/${prod._id}`} className="block">
-        <div className="relative aspect-[4/3] rounded-xl overflow-hidden bg-[#F4F1EE]">
+        <div className="relative aspect-4/3 rounded-xl overflow-hidden ">
           <img
             src={thumbImage(prod.images?.[0])}
             alt={prod.title}

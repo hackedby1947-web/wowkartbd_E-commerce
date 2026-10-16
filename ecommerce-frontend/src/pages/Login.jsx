@@ -5,7 +5,7 @@ import { FcGoogle } from "react-icons/fc";
 import { signInWithPopup } from "firebase/auth";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/useAuth";
-import { auth, provider } from "../firebase";
+import { auth, provider, googleEnabled } from "../firebase";
 import api from "../api";
 
 const BRAND = "WowkartBD";
@@ -56,6 +56,11 @@ export default function Login() {
 
   // ✅ Google login
   const handleGoogleLogin = async () => {
+    if (!googleEnabled) {
+      toast.error("Google login এখন চালু নেই, মোবাইল নম্বর দিয়ে লগইন করুন");
+      return;
+    }
+
     const googleToast = toast.loading("গুগল দিয়ে লগইন হচ্ছে...");
 
     try {
@@ -170,22 +175,27 @@ export default function Login() {
           </button>
         </form>
 
-        {/* Divider */}
-        <div className="flex items-center gap-4 my-6">
-          <hr className="flex-1 border-[#F3E6DA]" />
-          <span className="text-xs font-semibold text-[#8A8178] tracking-widest">OR</span>
-          <hr className="flex-1 border-[#F3E6DA]" />
-        </div>
+        {/* Google login — Firebase সেট করা থাকলেই দেখাবে */}
+        {googleEnabled && (
+          <>
+            {/* Divider */}
+            <div className="flex items-center gap-4 my-6">
+              <hr className="flex-1 border-[#F3E6DA]" />
+              <span className="text-xs font-semibold text-[#8A8178] tracking-widest">OR</span>
+              <hr className="flex-1 border-[#F3E6DA]" />
+            </div>
 
-        {/* Google */}
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          className="w-full h-12 flex items-center justify-center gap-3 rounded-xl border border-[#F3E6DA] bg-white hover:border-[#F26A1B] hover:shadow-md transition-all"
-        >
-          <FcGoogle size={22} />
-          <span className="font-semibold text-[#1B1B1B] text-[15px]">Continue with Google</span>
-        </button>
+            {/* Google */}
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              className="w-full h-12 flex items-center justify-center gap-3 rounded-xl border border-[#F3E6DA] bg-white hover:border-[#F26A1B] hover:shadow-md transition-all"
+            >
+              <FcGoogle size={22} />
+              <span className="font-semibold text-[#1B1B1B] text-[15px]">Continue with Google</span>
+            </button>
+          </>
+        )}
 
         <p className="text-center text-sm text-[#8A8178] mt-6">
           Don&apos;t have an account?{" "}
