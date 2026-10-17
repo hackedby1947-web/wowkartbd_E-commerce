@@ -87,6 +87,12 @@ const Messages = ({ userType = "customer" }) => {
       try {
         const res = await api.get(`/api/messages/${selectedChat.id}`);
         if (!cancelled) setMessages(res.data);
+
+        // 🔒 API call এর পর token fresh থাকে — তখন socket নতুন করে connect করলে server ঠিক user চিনবে
+        if (!cancelled) {
+          if (socket.connected) socket.disconnect();
+          socket.connect();
+        }
       } catch (err) {
         console.error(err);
       }
@@ -97,7 +103,7 @@ const Messages = ({ userType = "customer" }) => {
 
   // ৪. ✅ Socket connect + realtime listener
   useEffect(() => {
-    if (!socket.connected) socket.connect();
+    // connect হয় messages লোড হওয়ার পর (উপরে), যাতে fresh login token যায়
 
     const handleNewMessage = (msg) => {
       const msgUserId = msg.user?._id || msg.user;

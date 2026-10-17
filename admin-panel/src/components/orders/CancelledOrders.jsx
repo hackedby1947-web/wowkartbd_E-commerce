@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import api from "../../api";
 
-const CancelledOrders = ({ searchTerm }) => {
+// status="cancelled" (default) অথবা status="returned" — একই table দুই tab এ ব্যবহার হয়
+const CancelledOrders = ({ searchTerm, status = "cancelled" }) => {
   const [openMenu, setOpenMenu] = useState(null);
   const [openRow, setOpenRow] = useState(null);
 
@@ -28,9 +29,7 @@ const CancelledOrders = ({ searchTerm }) => {
       try {
         setLoading(true);
         // Ekhane apnar real API link-ti bosiye din
-        const response = await api.get(
-          "/api/orders?status=cancelled",
-        );
+        const response = await api.get(`/api/orders?status=${status}`);
         setOrders(response.data); // API response array akare thakle setOrders-e bosiye din
       } catch (error) {
         console.error("Data load hote somossya hoyeche:", error);
@@ -40,7 +39,7 @@ const CancelledOrders = ({ searchTerm }) => {
     };
 
     getOrders();
-  }, []);
+  }, [status]);
 
   useEffect(() => {
     // যদি ডাটা লোড না হয়ে থাকে বা খালি হয়
@@ -137,6 +136,8 @@ const CancelledOrders = ({ searchTerm }) => {
         return "border-green-300 text-green-600 bg-green-50";
       case "cancelled":
         return "border-red-300 text-red-600 bg-red-50";
+      case "returned":
+        return "border-amber-300 text-amber-700 bg-amber-50";
       default:
         return "border-gray-300 text-gray-600 bg-gray-50";
     }
@@ -240,19 +241,16 @@ const CancelledOrders = ({ searchTerm }) => {
                     </button>
                     {openMenu === idx && (
                       <div className="absolute right-6 mt-2 w-32 bg-white border border-gray-100 rounded-xl shadow-lg z-20">
-                        <button
-                          onClick={() => handleShipOrder(order._id)}
-                          className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100"
-                        >
-                          Restart
-                        </button>
-
-                        <button
-                          onClick={() => handleCancelOrder(order._id)}
-                          className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50"
-                        >
-                          Cancel
-                        </button>
+                        {status === "cancelled" ? (
+                          <button
+                            onClick={() => handleShipOrder(order._id)}
+                            className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100"
+                          >
+                            Restart
+                          </button>
+                        ) : (
+                          <p className="px-4 py-2 text-xs text-gray-400 text-center">No actions</p>
+                        )}
                       </div>
                     )}
                   </td>

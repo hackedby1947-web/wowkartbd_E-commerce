@@ -319,18 +319,17 @@
 import User from "../models/User.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { accessSecret, refreshSecret } from "../config/secrets.js";
 
 const isProduction = process.env.NODE_ENV === "production";
 
-const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET || "ACCESS_SECRET";
-const REFRESH_TOKEN_SECRET = process.env.REFRESH_TOKEN_SECRET || "REFRESH_SECRET";
-
+// 🔒 secret .env থেকে (কোনো default নেই) — config/secrets.js দেখুন
 // Utility functions
 const generateAccessToken = (userId) =>
-  jwt.sign({ id: userId }, ACCESS_TOKEN_SECRET, { expiresIn: "15m" });
+  jwt.sign({ id: userId }, accessSecret(), { expiresIn: "15m" });
 
 const generateRefreshToken = (userId) =>
-  jwt.sign({ id: userId }, REFRESH_TOKEN_SECRET, { expiresIn: "7d" });
+  jwt.sign({ id: userId }, refreshSecret(), { expiresIn: "7d" });
 
 // =================== Register ===================
 export const registerUser = async (req, res) => {
@@ -450,7 +449,7 @@ export const refreshTokenController = async (req, res) => {
     const token = req.cookies.refreshToken;
     if (!token) return res.status(401).json({ message: "No refresh token" });
 
-    const payload = jwt.verify(token, REFRESH_TOKEN_SECRET);
+    const payload = jwt.verify(token, refreshSecret());
     const user = await User.findById(payload.id);
     if (!user) return res.status(401).json({ message: "User not found" });
 

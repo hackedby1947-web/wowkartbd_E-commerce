@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Search, MoreVertical, Send, Paperclip, Smile, Zap, User, ArrowLeft } from "lucide-react";
-import { io } from "socket.io-client";
+import { createAdminSocket } from "../../socket/socket";
 import api from "../../api";
 
-const socket = io(import.meta.env.VITE_API_URL);
+// autoConnect false — login এর পরে page খুললে তখন token সহ connect হবে
+const socket = createAdminSocket({ autoConnect: false });
 
 const Messages = () => {
   const [selectedChat, setSelectedChat]   = useState(null);
@@ -68,8 +69,12 @@ const Messages = () => {
       }
     };
 
+    if (!socket.connected) socket.connect();
     socket.on("newMessageAdmin", handleNewMessage);
-    return () => { socket.off("newMessageAdmin", handleNewMessage); };
+    return () => {
+      socket.off("newMessageAdmin", handleNewMessage);
+      socket.disconnect();
+    };
   }, []);
 
   // ─── Fetch messages ───────────────────────────────────────────────────────

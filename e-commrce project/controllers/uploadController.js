@@ -51,13 +51,9 @@ export const uploadImage = async (files) => {
     return result.secure_url;
   }
 
-  // Multiple files
-  for (const file of files) {
-    const result = await cloudinary.uploader.upload(file.path, {
-      folder: "products",
-    });
-    urls.push(result.secure_url);
-  }
-
-  return urls;
+   // ⚡ সবগুলো ছবি একসাথে upload
+  const results = await Promise.all(
+    files.map((file) => cloudinary.uploader.upload(file.path, { folder: "products" }))
+  );
+  return results.map((r) => r.secure_url);
 };

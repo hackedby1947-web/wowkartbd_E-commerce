@@ -80,6 +80,17 @@ useEffect(() => {
   }
 }, [searchTerm, orders]);
 
+  // Delivered এর পরে customer product ফেরত দিলে → Returned (stock ফেরত + Meta তে OrderReturned)
+  const markReturned = async (orderId) => {
+    if (!window.confirm("এই order টি Returned হিসেবে mark করবেন?")) return;
+    try {
+      await api.put(`/api/orders/${orderId}/status`, { status: "returned" });
+      setOrders((prev) => prev.filter((o) => o._id !== orderId));
+      setOpenMenu(null);
+    } catch (error) {
+      console.error("Status update failed:", error);
+    }
+  };
 
   // 3. Loading thakle ekti spinner dekhabe
   if (loading) {
@@ -198,7 +209,16 @@ const getStatusStyle = (status) => {
           >
             <MoreVerticalIcon size={18} />
           </button>
-
+          {openMenu === idx && (
+            <div className="absolute right-6 mt-2 w-32 bg-white border border-gray-100 rounded-xl shadow-lg z-20">
+              <button
+                onClick={() => markReturned(order._id)}
+                className="w-full text-left px-4 py-2 text-sm text-amber-600 hover:bg-amber-50"
+              >
+                Returned
+              </button>
+            </div>
+          )}
         </td>
       </tr>
           {/* Action Menu (Shipped/Cancel) ager motoi thakbe */}

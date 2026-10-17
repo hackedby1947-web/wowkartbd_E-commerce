@@ -1,8 +1,10 @@
 import express from "express";
 import { getCustomers } from "../controllers/customerController.js";
+import { protectAdmin } from "../middleware/adminMidleware.js";
 
 const router = express.Router();
 
-router.get("/customers", getCustomers);
+// 🔒 সব customer এর নাম/ফোন/ঠিকানা — শুধু admin
+router.get("/customers", protectAdmin, getCustomers);
 
 export default router;

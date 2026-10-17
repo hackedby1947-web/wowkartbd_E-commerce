@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useState } from "react";
 import BottomNav from "./BottomNav";
+import { trackSearch } from "../utils/metaPixel";
 import useCategories from "../hooks/useCategories";
 
 // ব্র্যান্ড নাম — লোগো ইমেজ থাকলে নিচের LogoMark এর জায়গায় <img src="/logo.svg" /> বসান
@@ -43,6 +44,7 @@ export default function Navbar() {
 
   const executeSearch = () => {
     if (search.trim()) {
+      trackSearch(search.trim());
       navigate(`/categories?search=${search.trim()}`);
       setSearchOpen(false);
     }

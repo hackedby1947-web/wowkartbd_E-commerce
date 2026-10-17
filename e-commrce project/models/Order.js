@@ -55,10 +55,56 @@ const orderSchema = new mongoose.Schema(
    
 
     // Order status
-    status: { type: String, 
-      enum: ["pending", "processing", "shipped", "delivered", "cancelled"],
+    // pending = নতুন (এখনো sale না) | processing/shipped = confirmed | delivered | cancelled (ship এর আগে বাতিল) | returned (courier থেকে ফেরত)
+    status: { type: String,
+      enum: ["pending", "processing", "shipped", "delivered", "cancelled", "returned"],
       default: "pending"
-     }, // Pending, Confirmed, Shipped, Delivered
+     },
+
+    // ⏱️ প্রতিটা ধাপ কখন হয়েছে
+    confirmedAt: { type: Date },
+    deliveredAt: { type: Date },
+    cancelledAt: { type: Date },
+    returnedAt: { type: Date },
+    statusHistory: [
+      {
+        _id: false,
+        from: String,
+        to: String,
+        source: String, // admin / steadfast / steadfast-webhook
+        at: { type: Date, default: Date.now },
+      },
+    ],
+    stockRestored: { type: Boolean, default: false }, // cancel/return এ stock ফেরত দেওয়া হয়েছে কিনা
+
+    // 📊 Meta Conversions API এর জন্য browser info (order এর সময় save হয়)
+    // select:false → public API তে customer এর IP ইত্যাদি যাবে না
+    meta: {
+      type: new mongoose.Schema(
+        {
+          fbp: String,
+          fbc: String,
+          clientIp: String,
+          userAgent: String,
+          eventSourceUrl: String,
+          email: String,
+        },
+        { _id: false }
+      ),
+      select: false,
+    },
+
+    // Meta তে কোন কোন event গেছে (admin panel এ দেখার জন্য, আর যেন দুইবার না যায়)
+    metaEvents: [
+      {
+        _id: false,
+        name: String,
+        eventId: String,
+        ok: Boolean,
+        error: String,
+        sentAt: Date,
+      },
+    ],
 
     tracking_code: String,
     consignment_id: Number,

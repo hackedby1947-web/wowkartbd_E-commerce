@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api";
+import { trackOrderSubmitted } from "../utils/metaPixel";
 
 const OrderSuccess = () => {
   const { id } = useParams();
@@ -41,6 +42,11 @@ const OrderSuccess = () => {
     };
     fetchOrder();
   }, [id]);
+
+  // Meta Pixel: OrderSubmitted (Purchase না — Purchase যায় admin confirm করলে, backend থেকে)
+  useEffect(() => {
+    if (order?._id) trackOrderSubmitted(order);
+  }, [order]);
 
   useEffect(() => {
     window.history.pushState(null, null, window.location.pathname);

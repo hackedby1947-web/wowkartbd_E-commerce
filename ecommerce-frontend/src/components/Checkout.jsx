@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import api from "../api";
 import { useCart } from "../context/CartContext";
 import { AuthContext } from "../context/AuthContext";
+import { trackInitiateCheckout, getFbCookies } from "../utils/metaPixel";
 
 const MOBILE_REGEX = /^01[3-9]\d{8}$/;
 
@@ -151,47 +152,19 @@ const Checkout = () => {
   const grandTotal = itemsTotal + deliveryFee;
   const locationChosen = selectedAddress ? true : !!formData.district;
 
-  // ---------- Meta Pixel: InitiateCheckout ----------
+  // ---------- Meta Pixel: InitiateCheckout (একবারই) ----------
   const initCheckoutFiredRef = useRef(false);
   useEffect(() => {
     if (!cartItems.length || initCheckoutFiredRef.current) return;
-
-    const fireEvent = () => {
-      if (typeof window.fbq !== "function") return false;
-      window.fbq("track", "InitiateCheckout", {
-        value: grandTotal,
-        currency: "BDT",
-        num_items: cartItems.length,
-        content_ids: cartItems.map((item) => item._id || item.id),
-        content_type: "product",
-      });
-      initCheckoutFiredRef.current = true;
-      return true;
-    };
-
-    if (fireEvent()) return;
-
-    let attempts = 0;
-    const interval = setInterval(() => {
-      attempts++;
-      if (fireEvent() || attempts >= 15) clearInterval(interval);
-    }, 200);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cartItems]);
+    initCheckoutFiredRef.current = true;
+    trackInitiateCheckout(cartItems, itemsTotal);
+  }, [cartItems, itemsTotal]);
 
   // ---------- Handlers ----------
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
-  };
-
-  const getCookie = (name) => {
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; ${name}=`);
-    if (parts.length === 2) return parts.pop().split(";").shift();
-    return null;
   };
 
   const validate = () => {
@@ -259,8 +232,8 @@ const Checkout = () => {
           selectedColor: item.selectedColor || null,
         })),
         deliveryInfo: deliveryData,
-        fbp: getCookie("_fbp"),
-        fbc: getCookie("_fbc"),
+        ...getFbCookies(), // fbp, fbc — Conversions API এর জন্য
+        eventSourceUrl: window.location.href,
         email: user?.email || null,
       };
 

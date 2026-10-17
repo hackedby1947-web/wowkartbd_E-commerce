@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef  } from "react";
-import { io } from "socket.io-client";
+import { createAdminSocket } from "../socket/socket";
 import { Download, Plus, TrendingUp, TrendingDown, MoreVerticalIcon, Search, ListFilter, LayoutGrid, List, } from 'lucide-react';
 import AllOrders from "../components/orders/AllOrders";
 import NewOrders from "../components/orders/NewOrders";
@@ -66,8 +66,10 @@ const fetchStats = async () => {
     setOrderStats([
       { label: "TOTAL ORDERS", value: res.data.totalOrders },
       { label: "PENDING", value: res.data.pending },
-      { label: "DELIVERED", value: res.data.delivered },
+      { label: "CONFIRMED", value: res.data.confirmed ?? 0, trend: `${res.data.confirmationRate ?? 0}% of orders`, isUp: true },
+      { label: "DELIVERED", value: res.data.delivered, trend: `${res.data.deliveryRate ?? 0}% delivery rate`, isUp: true },
       { label: "CANCELED", value: res.data.cancelled },
+      { label: "RETURNED", value: res.data.returned ?? 0 },
       // { label: "SUCCESS RATE", value: res.data.successRate + "%" } // new
 
     ]);
@@ -92,7 +94,7 @@ useEffect(() => {
 
 
   // socketRef.current = io("http://localhost:5000");
-  socketRef.current = io(import.meta.env.VITE_API_URL);
+  socketRef.current = createAdminSocket();
 
 
   socketRef.current.on("new-order", () => {
@@ -152,14 +154,14 @@ useEffect(() => {
       </div>
 
       {/* Stats Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {orderStats.map((stat, idx) => (
           <div key={idx} className="bg-white p-5 rounded-2xl border border-gray-100 shadow-sm">
             <p className="text-[10px] font-bold text-gray-400 tracking-widest mb-3">{stat.label}</p>
             <h2 className="text-2xl font-bold text-slate-800">{stat.value}</h2>
             <div className={`flex items-center gap-1 mt-2 text-[11px] font-bold ${stat.isUp ? 'text-emerald-500' : 'text-red-500'}`}>
               {stat.isUp ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-              {stat.trend} <span className="text-gray-400 font-medium ml-1">vs last month</span>
+              {stat.trend || "—"}
             </div>
           </div>
         ))}
@@ -205,7 +207,7 @@ useEffect(() => {
 
   <div className="flex items-center gap-1 bg-gray-100/50 p-1.5 rounded-[14px] border border-gray-100 w-full lg:w-auto overflow-x-auto no-scrollbar">
 
-  {['All Orders', 'New Orders', 'Processing', 'Shipped', 'Delivered','Cancelled'].map((tab) => (
+  {['All Orders', 'New Orders', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Returned'].map((tab) => (
     
     <button
       key={tab}
@@ -238,7 +240,8 @@ useEffect(() => {
 
     {activeTab === "Shipped" && (<ShippedOrders />)}
   {activeTab === "Delivered" && (<DeliveredOrders />)}
-  {activeTab === "Cancelled" && (<CancelledOrders />)}
+  {activeTab === "Cancelled" && (<CancelledOrders key="cancelled" searchTerm={searchTerm} status="cancelled" />)}
+  {activeTab === "Returned" && (<CancelledOrders key="returned" searchTerm={searchTerm} status="returned" />)}
 </div>
 
       </div>

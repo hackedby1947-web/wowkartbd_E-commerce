@@ -1,69 +1,69 @@
 import Order from '../models/Order.js'; // .js এক্সটেনশন দিতে ভুলবেন না
+import { changeOrderStatus } from '../services/orderLifecycle.js';
 
+// Steadfast status → আমাদের status
+// ⚠️ Steadfast এ "cancelled" মানে parcel courier এর হাতে যাওয়ার পর customer নেয়নি → product ফেরত আসছে = RETURNED
+//    (ship এর আগে admin নিজে বাতিল করলে সেটা "cancelled")
+const mapSteadfastStatus = (sfStatus) => {
+    switch (sfStatus) {
+        case "delivered":
+        case "partial_delivered":
+            return "delivered";
+        case "cancelled":
+            return "returned";
+        case "pending":
+        case "hold":
+        case "in_review":
+            return "shipped"; // courier এর কাছে আছে
+        default:
+            return null; // "*_approval_pending", "unknown" ইত্যাদি — Steadfast এখনো final করেনি, কিছু বদলাব না
+    }
+};
+
+const FINAL = ["delivered", "cancelled", "returned"];
 
 export const steadfastWebhook = async (req, res) => {
     let authHeader = req.headers.authorization;
-    const rawSecret = process.env.WEBHOOK_SECRET_TOKEN; 
+    const rawSecret = process.env.WEBHOOK_SECRET_TOKEN || "";
 
-    // যদি "Bearer " দিয়ে শুরু হয়, তবে শুধু টোকেন অংশটুকু আলাদা করে নিন
+    // যদি "Bearer " দিয়ে শুরু হয়, তবে শুধু টোকেন অংশটুকু আলাদা করে নিন
     if (authHeader && authHeader.startsWith("Bearer ")) {
         authHeader = authHeader.split(" ")[1];
     }
 
-
-    // এখন দুইটা টোকেন তুলনা করুন ( trim ব্যবহার করুন যাতে বাড়তি স্পেস সমস্যা না করে)
-    if (!authHeader || authHeader.trim() !== rawSecret.trim()) {
-        console.warn("⚠️ Unauthorized. Received:", authHeader, "Expected:", rawSecret);
+    if (!rawSecret || !authHeader || authHeader.trim() !== rawSecret.trim()) {
+        console.warn("⚠️ Steadfast webhook unauthorized");
         return res.status(401).json({ status: "error", message: "Unauthorized access" });
     }
 
     try {
-    const { notification_type, invoice, status } = req.body;
-    console.log(`🟢 Webhook [${notification_type}] Received for Invoice: ${invoice}`);
+        const { notification_type, invoice, status } = req.body;
+        console.log(`🟢 Webhook [${notification_type}] Received for Invoice: ${invoice} → ${status}`);
 
-    // শুধুমাত্র ডেলিভারি স্ট্যাটাস চেঞ্জ হলে আমরা ডাটাবেজ আপডেট করবো
-    if (notification_type === "delivery_status") {
-        let newStatus;
-        const sfStatus = status.toLowerCase();
+        if (notification_type === "delivery_status" && invoice && status) {
+            const newStatus = mapSteadfastStatus(String(status).toLowerCase());
+            const current = await Order.findById(invoice).select("status").lean().catch(() => null);
 
-        // স্টেডফাস্ট ডক অনুযায়ী নিখুঁত ম্যাপিং
-        switch (sfStatus) {
-            case "delivered":
-            case "partial_delivered":
-                newStatus = "delivered";
-                break;
-            case "cancelled":
-                newStatus = "cancelled";
-                break;
-            case "pending":
-                newStatus = "shipped"; // স্টেডফাস্টে পেন্ডিং মানে কুরিয়ারে আছে, আমাদের প্যানেলে Shipped দেখানোই ভালো
-                break;
-            default:
-                newStatus = "shipped";
-        }
+            // শেষ অবস্থা (delivered/cancelled/returned) থেকে দেরিতে আসা "pending" webhook যেন order কে পিছিয়ে না দেয়
+            const goingBackwards = current && FINAL.includes(current.status) && newStatus === "shipped";
 
-        // ডাটাবেজ আপডেট
-        const updatedOrder = await Order.findOneAndUpdate(
-            { _id: invoice }, // স্টেডফাস্টের 'invoice' ফিল্ডে আপনার MongoDB ID থাকে
-            { status: newStatus },
-            { returnDocument: 'after' }
-        );
+            if (current && newStatus && !goingBackwards) {
+                // ✅ delivered / returned আলাদা ভাবে record হবে + Meta তে event যাবে
+                const updatedOrder = await changeOrderStatus(invoice, newStatus, { source: "steadfast-webhook" });
 
-        if (updatedOrder) {
-            const io = req.app.get('socketio');
-            if (io) {
-                io.emit("order-updated", updatedOrder);
-                console.log(`🔄 Socket: Order ${invoice} is now ${newStatus}`);
+                const io = req.app.get('socketio');
+                if (io && updatedOrder) {
+                    io.to("admins").emit("order-updated", updatedOrder);
+                    console.log(`🔄 Socket: Order ${invoice} is now ${newStatus}`);
+                }
             }
         }
-    }
-    
 
-    // স্টেডফাস্টকে সাকসেস জানানো (এটি না দিলে তারা বারবার রিকোয়েস্ট পাঠাবে)
-    return res.status(200).json({
-        status: "success",
-        message: "Webhook received successfully."
-    });
+        // স্টেডফাস্টকে সাকসেস জানানো (এটি না দিলে তারা বারবার রিকোয়েস্ট পাঠাবে)
+        return res.status(200).json({
+            status: "success",
+            message: "Webhook received successfully."
+        });
 
     } catch (error) {
         console.error("🔴 Webhook Error:", error);

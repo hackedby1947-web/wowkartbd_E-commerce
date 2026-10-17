@@ -1,6 +1,7 @@
 import Admin from "../models/Admin.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { adminSecret } from "../config/secrets.js";
 
 // Create Admin - Password hash controller এ
 export const createAdmin = async (req, res) => {
@@ -43,7 +44,7 @@ export const loginAdmin = async (req, res) => {
 
     const token = jwt.sign(
       { id: admin._id, email: admin.email },
-      process.env.JWT_SECRET,
+      adminSecret(),
       { expiresIn: "1d" }
     );
     // ✅ Response পাঠানো

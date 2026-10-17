@@ -2,9 +2,11 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Truck, Users, Layout } from "lucide-react";
 import api from "../api";
+import { bannerImage } from "../utils/imageOptimizer";
 
 const fetchBanners = async () => {
-  const response = await api.get("/api/banners");
+  // শুধু active banner (আগে admin এ বন্ধ করা banner ও দেখাত)
+  const response = await api.get("/api/banners/active");
   return response.data;
 };
 
@@ -45,11 +47,12 @@ export default function Hero() {
         {slides.map((slide, i) => {
           const img = (
             <img
-              src={slide.imageUrl}
+              src={bannerImage(slide.imageUrl)}
               alt={slide.title || "Banner"}
               width={1600}
               height={700}
               loading={i === 0 ? "eager" : "lazy"}
+              fetchPriority={i === 0 ? "high" : "auto"}
               className="w-full h-full object-cover object-center"
             />
           );

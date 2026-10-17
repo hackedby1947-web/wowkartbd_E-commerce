@@ -1,18 +1,24 @@
 import { Star, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "../context/CartContext";
 import { thumbImage } from "../utils/imageOptimizer";
+import { prefetchProduct, toCartItem } from "../utils/productQueries";
 
 export default function ProductCard({ prod, isPopular = false }) {
   const { addToCart } = useCart();
+  const queryClient = useQueryClient();
 
   const hasDiscount = prod.oldprice && prod.price && prod.oldprice > prod.price;
   const discount = hasDiscount ? Math.round(((prod.oldprice - prod.price) / prod.oldprice) * 100) : 0;
 
+  // ⚡ আঙুল/মাউস card এ আসলেই details page এর data আনা শুরু
+  const prefetch = () => prefetchProduct(queryClient, prod._id);
+
   const handleAdd = () => {
     addToCart({
-      ...prod,
+      ...toCartItem(prod),
       quantity: 1,
       selectedColor: prod.colors?.[0],
       selectedImage: prod.images?.[0],
@@ -22,13 +28,21 @@ export default function ProductCard({ prod, isPopular = false }) {
 
   return (
     <article className="flex flex-col bg-white rounded-2xl border border-[#F3E6DA] p-2.5 font-nova">
-      <Link to={`/product/${prod._id}`} className="block">
-        <div className="relative aspect-4/3 rounded-xl overflow-hidden ">
+      <Link
+        to={`/product/${prod._id}`}
+        state={{ preview: prod }} // ⚡ details page সাথে সাথে এই data দিয়ে দেখাবে
+        onMouseEnter={prefetch}
+        onTouchStart={prefetch}
+        onFocus={prefetch}
+        className="block"
+      >
+        <div className="relative aspect-square rounded-xl overflow-hidden bg-white">
           <img
             src={thumbImage(prod.images?.[0])}
             alt={prod.title}
             loading="lazy"
-            className="w-full h-full object-cover"
+            decoding="async"
+            className={`w-full h-full object-contain p-2 ${prod.deliveryEnabled === false ? "pb-8" : ""}`}
           />
           <div className="absolute top-2 left-0 flex flex-col items-start gap-1">
             {isPopular && (

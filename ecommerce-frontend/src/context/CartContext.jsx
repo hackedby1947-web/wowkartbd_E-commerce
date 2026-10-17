@@ -2,6 +2,7 @@
 // src/context/AuthContext.jsx
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { trackAddToCart } from '../utils/metaPixel';
 
 // ১. কনটেক্সট তৈরি
 const CartContext = createContext();
@@ -33,6 +34,9 @@ export default function CartProvider({ children }) {
 // };
 
 const addToCart = (product) => {
+  // Meta Pixel: AddToCart (setState এর বাইরে, যাতে দুইবার না যায়)
+  trackAddToCart(product, product.quantity || 1);
+
   setCartItems((prev) => {
     const isExist = prev.find(
       (item) => item._id === product._id && item.selectedColor === product.selectedColor

@@ -139,4 +139,10 @@ totalStockRequests: {
 
 }, { timestamps: true })
 
+// ⚡ Index — product list, category, trending query দ্রুত হবে
+productSchema.index({ status: 1, createdAt: -1 });
+productSchema.index({ status: 1, category: 1, createdAt: -1 });
+productSchema.index({ status: 1, totalSold: -1 });
+productSchema.index({ "reviews.user": 1 });
+
 export default mongoose.model("Product", productSchema)

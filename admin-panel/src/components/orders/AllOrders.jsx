@@ -1,10 +1,11 @@
 
 
 import React, { useState, useEffect, useRef } from "react"; // useEffect add korun
-import { io } from "socket.io-client";
+import { createAdminSocket } from "../../socket/socket";
 import { MoreVerticalIcon, Truck, Calendar, MapPin, Hash, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../../api";
+import MetaTrackingInfo from "./MetaTrackingInfo";
 
 const AllOrders = ({ searchTerm,  }) => {
   const [openMenu, setOpenMenu] = useState(null);
@@ -134,7 +135,7 @@ useEffect(() => {
 
 useEffect(() => {
   // সকেট কানেকশন তৈরি
-  socketRef.current = io(import.meta.env.VITE_API_URL, {
+  socketRef.current = createAdminSocket({
     transports: ["websocket"],
     reconnection: true
   });
@@ -318,6 +319,8 @@ const getStatusStyle = (status) => {
       return "border-green-300 text-green-600 bg-green-50";
     case 'cancelled':
       return "border-red-300 text-red-600 bg-red-50";
+    case 'returned':
+      return "border-amber-300 text-amber-700 bg-amber-50";
     default: 
       return "border-gray-300 text-gray-600 bg-gray-50";
   }
@@ -477,12 +480,13 @@ const sendToSteadfast = async (orderId) => {
      Send to Steadfast
     </button>
 
-        {/* <button
+        {/* Courier ছাড়া শুধু confirm (call করে নিশ্চিত হলে) → Meta তে Purchase যাবে */}
+        <button
           onClick={() => updateOrderStatus(order._id, "processing")}
-          className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100"
+          className="w-full text-left px-4 py-2 text-sm font-semibold text-emerald-600 hover:bg-emerald-50"
         >
-          Processing
-        </button> */}
+          Confirm Order
+        </button>
 
         <button
           onClick={() => handleCancelOrder(order._id)}
@@ -523,6 +527,13 @@ const sendToSteadfast = async (orderId) => {
         </button>
 
         <button
+          onClick={() => updateOrderStatus(order._id, "returned")}
+          className="w-full text-left px-4 py-2 text-sm text-amber-600 hover:bg-amber-50"
+        >
+          Returned
+        </button>
+
+        <button
           onClick={() => handleCancelOrder(order._id)}
           className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50"
         >
@@ -540,20 +551,24 @@ const sendToSteadfast = async (orderId) => {
         >
           Restart
         </button>
-
-        <button
-          className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50"
-        >
-          Cancel
-        </button>
       </>
     )}
 
-    {/* DELIVERED */}
-    {order.status === "delivered" && (
+    {/* RETURNED */}
+    {order.status === "returned" && (
       <p className="px-4 py-2 text-xs text-gray-400 text-center">
-        No actions available
+        Returned — stock ফেরত দেওয়া হয়েছে
       </p>
+    )}
+
+    {/* DELIVERED — customer পরে ফেরত দিলে */}
+    {order.status === "delivered" && (
+      <button
+        onClick={() => updateOrderStatus(order._id, "returned")}
+        className="w-full text-left px-4 py-2 text-sm text-amber-600 hover:bg-amber-50"
+      >
+        Returned
+      </button>
     )}
 
   </div>
@@ -668,6 +683,7 @@ const sendToSteadfast = async (orderId) => {
                 </div>
               </div>
             </div>
+            <MetaTrackingInfo order={order} />
           </div>
         </div>
       </td>

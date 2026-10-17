@@ -62,18 +62,18 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import api from "../../api";
 import { ArrowLeft, ChevronRight, Star, Truck } from "lucide-react";
+import { thumbImage } from "../../utils/imageOptimizer";
 
 export default function RelatedPage() {
   const { categoryName } = useParams();
   const navigate = useNavigate();
 
   const fetchProducts = async () => {
-    const res = await api.get("/api/products");
-
-    return res.data.filter(
-      (p) =>
-        p.category?.toLowerCase() === categoryName?.toLowerCase()
-    );
+    // ⚡ শুধু এই category র published product (deleted/unpublished আর আসবে না)
+    const res = await api.get("/api/products", {
+      params: { status: "published", category: categoryName, lite: true },
+    });
+    return Array.isArray(res.data) ? res.data : [];
   };
 
   const { data: products = [], isLoading } = useQuery({
@@ -151,14 +151,15 @@ export default function RelatedPage() {
         {products.map((prod) => (
           <div
             key={prod._id}
-            onClick={() => navigate(`/product/${prod._id}`)}
+            onClick={() => navigate(`/product/${prod._id}`, { state: { preview: prod } })}
             className="relative bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition cursor-pointer border border-gray-50 h-full flex flex-col"
           >
 
             {/* 🔥 Image Section */}
             <div className="relative">
               <img
-                src={prod.images?.[0] || "/placeholder.jpg"}
+                src={thumbImage(prod.images?.[0]) || "/placeholder.jpg"}
+                loading="lazy"
                 alt={prod.title}
                 className="w-full h-40 md:h-44 object-cover"
               />

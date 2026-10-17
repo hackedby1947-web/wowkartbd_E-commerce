@@ -1,19 +1,24 @@
 import express from "express"
 import { requestStock, getStockRequests } from "../controllers/stockRequestController.js";
 import { getProducts, getCategories, getDeliveryFlags, createProduct, updateProduct, updateProductStock, getTrendingProducts, 
-  updateProductStatus, getProductById, addProductReview, getMyReviews } from "../controllers/productController.js"
+  updateProductStatus, getProductById, getPublicProductById, addProductReview, getMyReviews } from "../controllers/productController.js"
 import upload from "../middleware/upload.js";
 import protect from "../middleware/authMiddleware.js";
+import { protectAdmin, optionalAdmin } from "../middleware/adminMidleware.js";
+import { reviewLimiter } from "../middleware/rateLimit.js";
 const router = express.Router()
 
-router.get("/", getProducts)
+// Admin token থাকলে পুরো data (costPrice সহ), না থাকলে শুধু published product এর হালকা data
+router.get("/", optionalAdmin, getProducts)
 router.get("/categories", getCategories)
 router.get("/delivery-flags", getDeliveryFlags)
 
 
 //  images
+// 🔒 নিচের সব admin এর কাজ — আগে যে কেউ product বানাতে/দাম বদলাতে/stock কমাতে পারত
 router.post(
   "/",
+  protectAdmin,
   (req, res, next) => {
     // check if multiple images
     const filesCount = req.headers["x-multiple"] === "true";
@@ -26,17 +31,17 @@ router.post(
   createProduct
 );
 
-router.put("/productsupdate/:id", updateProduct);
+router.put("/productsupdate/:id", protectAdmin, updateProduct);
 
 
-router.get("/update/:id", getProductById);
+router.get("/update/:id", protectAdmin, getProductById);
 
 // router.put("/restock/:id", restockProduct);
 
-router.patch("/status/:productId", updateProductStatus);
-router.post("/updatestock", updateProductStock);
-router.post("/request-stock", requestStock);
-router.get("/stock-requests", getStockRequests);
+router.patch("/status/:productId", protectAdmin, updateProductStatus);
+router.post("/updatestock", protectAdmin, updateProductStock);
+router.post("/request-stock", reviewLimiter, requestStock);
+router.get("/stock-requests", protectAdmin, getStockRequests);
 router.get("/trending", getTrendingProducts);
 
 // Add review (Private)
@@ -44,6 +49,7 @@ router.get("/trending", getTrendingProducts);
 
 router.post(
   "/:id/review",
+  reviewLimiter,
   protect,
   (req, res, next) => {
     const filesCount = req.headers["x-multiple"] === "true";
@@ -58,6 +64,10 @@ router.post(
 );
 
 router.get("/my-reviews", protect, getMyReviews);
+
+// ⚡ Public: একটা product (product details page এর জন্য)
+// ⚠️ এটা অবশ্যই সব GET route এর শেষে থাকবে, না হলে /trending, /categories ইত্যাদিকে id ভেবে নেবে
+router.get("/:id", getPublicProductById);
 
 // Get all reviews (Public)
 // router.get('/:id/reviews', getProductReviews);

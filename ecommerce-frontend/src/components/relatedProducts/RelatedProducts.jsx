@@ -166,29 +166,28 @@
 //   );
 // }
 
+import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
+import { thumbImage } from "../../utils/imageOptimizer";
+import { prefetchProduct } from "../../utils/productQueries";
 
-export default function RelatedProducts({ category, currentId }) {
+export default function RelatedProducts({ category, currentId, onResult }) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
-  // 🔥 optimized fetch
+  // ⚡ আগে সব product (deleted/unpublished সহ) আনা হতো; এখন শুধু ওই category র published, হালকা data
   const fetchRelated = async () => {
-    const res = await api.get("/api/products");
-
-    if (!Array.isArray(res.data)) return [];
-
-    return res.data.filter(
-      (p) =>
-        p.category === category &&
-        p._id !== currentId
-    );
+    const res = await api.get("/api/products", {
+      params: { status: "published", category, lite: true, limit: 12 },
+    });
+    return Array.isArray(res.data) ? res.data : [];
   };
 
   const {
-    data: relatedProducts = [],
+    data: allRelated = [],
     isLoading,
     isError,
   } = useQuery({
@@ -198,6 +197,14 @@ export default function RelatedProducts({ category, currentId }) {
     staleTime: 1000 * 60 * 5,
     refetchOnWindowFocus: false,
   });
+
+  const relatedProducts = allRelated.filter((p) => p._id !== currentId);
+
+  // Related না থাকলে parent কে জানাবে → সেখানে Trending দেখাবে (আগে onResult কখনো call হতো না)
+  useEffect(() => {
+    if (!isLoading && onResult) onResult(isError ? [] : relatedProducts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, isError, relatedProducts.length]);
 
   // 🔥 Loading Skeleton (clean)
   if (isLoading) {
@@ -242,16 +249,19 @@ export default function RelatedProducts({ category, currentId }) {
         {products.map((prod) => (
           <div
             key={prod._id}
-            onClick={() => navigate(`/product/${prod._id}`)}
+            onClick={() => navigate(`/product/${prod._id}`, { state: { preview: prod } })}
+            onMouseEnter={() => prefetchProduct(queryClient, prod._id)}
+            onTouchStart={() => prefetchProduct(queryClient, prod._id)}
             className="bg-white rounded-xl shadow-sm hover:shadow-lg transition border border-gray-100 cursor-pointer overflow-hidden flex flex-col"
           >
 
             {/* IMAGE */}
             <div className="relative">
               <img
-                src={prod.images?.[0] || "/placeholder.jpg"}
+                src={thumbImage(prod.images?.[0]) || "/placeholder.jpg"}
                 alt={prod.title}
-                className="w-full h-40 object-cover"
+                loading="lazy"
+                className="w-full h-40 object-contain p-1 bg-white"
               />
 
               {prod.oldprice && prod.price && prod.oldprice > prod.price && (
@@ -322,7 +332,7 @@ export default function RelatedProducts({ category, currentId }) {
       {relatedProducts.length > 4 && (
         <div className="mt-4 flex justify-end">
           <button
-            onClick={() => navigate(`/category/${category}`)}
+            onClick={() => navigate(`/category/${encodeURIComponent(category)}`)}
             className="text-sm font-semibold text-indigo-600 hover:underline"
           >
             See more →

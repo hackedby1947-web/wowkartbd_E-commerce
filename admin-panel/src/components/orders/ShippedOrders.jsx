@@ -230,6 +230,12 @@ const getStatusStyle = (status) => {
         Delivered
       </button>
 
+      <button
+        onClick={() => updateOrderStatus(order._id, "returned")}
+        className="w-full text-left px-4 py-2 text-sm text-amber-600 hover:bg-amber-50">
+        Returned
+      </button>
+
       <button 
         onClick={() => handleCancelOrder(order._id)}
       className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-red-50">

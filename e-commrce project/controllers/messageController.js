@@ -95,6 +95,13 @@ export const getConversations = async (req, res) => {
 // 2️⃣ Get messages by customer ID
 export const getMessagesByUser = async (req, res) => {
   try {
+    // 🔒 customer শুধু নিজের message দেখতে পারবে
+    if (!req.admin && req.user?.id !== req.params.userId) {
+      return res.status(403).json({ message: "Forbidden" });
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+      return res.status(400).json({ message: "Invalid user id" });
+    }
     const messages = await Message.find({ user: req.params.userId }).sort({
       createdAt: 1,
     });
@@ -160,10 +167,14 @@ export const getMessagesByUser = async (req, res) => {
 
 export const sendMessage = async (req, res) => {
   try {
-    const { userId, text, sender } = req.body;
+    // 🔒 sender আর কার chat — body থেকে না, login token থেকে ঠিক হয়।
+    // আগে body তে sender: "admin" লিখে যে কেউ admin সেজে message পাঠাতে পারত।
+    const sender = req.admin ? "admin" : "customer";
+    const userId = req.admin ? req.body.userId : req.user.id;
+    const text = String(req.body.text || "").trim().slice(0, 2000);
 
-    if (!userId || !text || !sender)
-      return res.status(400).json({ message: "userId, text, sender required" });
+    if (!userId || !text || !mongoose.Types.ObjectId.isValid(userId))
+      return res.status(400).json({ message: "userId and text required" });
 
     // Save message
     const message = await Message.create({
@@ -177,12 +188,13 @@ export const sendMessage = async (req, res) => {
     const messagePopulated = await Message.findById(message._id).populate("user", "name");
 
     if (global.io) {
-      global.io.to(userId).emit("newMessage", messagePopulated);
-      global.io.emit("newMessageAdmin", messagePopulated);
+      // 🔒 শুধু ওই customer আর admin রা পাবে (আগে সব visitor এর browser এ যেত)
+      global.io.to(String(userId)).emit("newMessage", messagePopulated);
+      global.io.to("admins").emit("newMessageAdmin", messagePopulated);
 
       // Emit unread count for admin sidebar
       const unreadCount = await Message.countDocuments({ user: userId, seen: false });
-      global.io.emit("updateUnread", { userId, unread: unreadCount });
+      global.io.to("admins").emit("updateUnread", { userId, unread: unreadCount });
     }
 
     res.status(201).json(messagePopulated);
@@ -200,7 +212,7 @@ export const markAsSeen = async (req, res) => {
 
     // 🔹 Emit unread 0 after marking seen
     if (global.io) {
-      global.io.emit("updateUnread", { userId, unread: 0 });
+      global.io.to("admins").emit("updateUnread", { userId, unread: 0 });
     }
 
     res.json({ success: true });

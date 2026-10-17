@@ -102,7 +102,7 @@ export const paymentSuccess = async (req, res) => {
         }
 
         // ২. রিয়েল-টাইম আপডেট (অ্যাডমিন প্যানেলের জন্য)
-        if (global.io) global.io.emit("order-updated", updatedOrder);
+        if (global.io) global.io.to("admins").emit("order-updated", updatedOrder);
 
         // ৩. ফ্রন্টএন্ডে রিডাইরেক্ট
         res.redirect(`${process.env.FRONTEND_URL}/order-success/${tran_id}`);

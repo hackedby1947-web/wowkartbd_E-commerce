@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef  } from "react";
-import { io } from "socket.io-client";
+import { createAdminSocket } from "../socket/socket";
 // import axios from "axios";
 import { Download, Plus, TrendingUp, TrendingDown, MoreVerticalIcon, Search, ListFilter, LayoutGrid, List, } from 'lucide-react';
 import GoodCustomers from "../components/customers/GoodCustomers";
@@ -63,7 +63,7 @@ useEffect(() => {
 
 
   // socketRef.current = io("http://localhost:5000");
-  socketRef.current = io(import.meta.env.VITE_API_URL);
+  socketRef.current = createAdminSocket();
 
 
   socketRef.current.on("new-order", () => {

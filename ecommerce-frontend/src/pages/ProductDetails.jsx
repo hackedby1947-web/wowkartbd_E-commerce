@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
-import { thumbImage } from "../utils/imageOptimizer";
-import { useParams, useNavigate } from "react-router-dom";
+import { thumbImage, detailImage } from "../utils/imageOptimizer";
+import { trackViewContent } from "../utils/metaPixel";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   ShoppingCart,
   Heart,
@@ -16,7 +17,13 @@ import { useCart } from "../context/CartContext";
 import api from "../api";
 import toast from "react-hot-toast";
 import TrendingProducts from "../components/TrendingProducts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  productQueryKey,
+  fetchProductById,
+  findCachedProduct,
+  toCartItem,
+} from "../utils/productQueries";
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import RelatedProducts from "../components/relatedProducts/RelatedProducts";
@@ -33,28 +40,51 @@ export default function ProductDetails() {
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedColor, setSelectedColor] = useState("");
 
-  const fetchProduct = async () => {
-    const res = await api.get(`/api/products`);
-    return res.data.find((p) => p._id === id);
-  };
+  const location = useLocation();
+  const queryClient = useQueryClient();
 
-  const { data: product, isLoading } = useQuery({
-    queryKey: ["product", id],
-    queryFn: fetchProduct,
-    staleTime: 1000 * 60 * 10,
+  // ⚡ Card থেকে আসা data / আগে লোড হওয়া list থেকে product → page সাথে সাথে দেখায়,
+  // বাকি details (description, reviews) background এ আসে
+  const preview =
+    location.state?.preview?._id === id
+      ? location.state.preview
+      : findCachedProduct(queryClient, id);
+
+  const {
+    data: product,
+    isLoading,
+    isError,
+    isPlaceholderData,
+  } = useQuery({
+    queryKey: productQueryKey(id),
+    queryFn: () => fetchProductById(id),
+    placeholderData: preview,
+    retry: 1,
+    staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 30,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
 
+  // নতুন product খুললে প্রথম ছবি/রঙ select হবে (placeholder → full data তে আবার reset হবে না)
   React.useEffect(() => {
     if (product) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedImage(product.images?.[0]);
       setSelectedColor(product.colors?.[0]);
+      setQuantity(1);
+      setClicked(false);
+      setHasRelated(null);
     }
-  }, [product]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?._id]);
+
+  // Meta Pixel: ViewContent (প্রতিটি প্রোডাক্টের জন্য একবার)
+  useEffect(() => {
+    if (product?._id) trackViewContent(product);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?._id]);
 
   const handleRequestStock = async () => {
     const request = api.post("/api/products/request-stock", {
@@ -91,13 +121,79 @@ export default function ProductDetails() {
     }
   }, [selectedImage, product?.images]);
 
-  if (isLoading || !product || !product.images?.length) {
+  // শুধু তখনই loading দেখাবে যখন হাতে কোনো data নেই (যেমন সরাসরি link এ ঢুকলে)
+  if (isLoading && !product) {
     return (
-      <div className="flex justify-center items-center h-screen bg-[#FBF4EC]">
-        <p className="text-[#022043] font-medium">Loading...</p>
+      <div className="min-h-screen bg-[#FBF4EC]">
+        <div className="max-w-7xl mx-auto md:px-6 lg:px-8 md:py-10">
+          <div className="bg-white md:rounded-3xl border border-[#F3E6DA] grid grid-cols-1 md:grid-cols-2 gap-6 p-0 md:p-8 animate-pulse">
+            <div className="aspect-square md:aspect-auto md:h-140 bg-[#F3E6DA]/60 md:rounded-2xl" />
+            <div className="p-4 md:p-4 space-y-4">
+              <div className="h-6 w-3/4 bg-[#F3E6DA] rounded" />
+              <div className="h-4 w-1/3 bg-[#F3E6DA] rounded" />
+              <div className="h-9 w-1/2 bg-[#F3E6DA] rounded" />
+              <div className="h-10 w-full bg-[#F3E6DA] rounded-xl" />
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
+
+  // Product না পেলে (delete/unpublish হয়ে গেলে বা ভুল link) আগে চিরকাল "Loading..." আটকে থাকত
+  if (isError || !product) {
+    return (
+      <div className="flex flex-col gap-4 justify-center items-center h-[70vh] bg-[#FBF4EC] px-6 text-center">
+        <p className="text-[#022043] font-bold text-lg">Product টি পাওয়া যায়নি 😕</p>
+        <button
+          onClick={() => navigate("/")}
+          className="px-5 py-2.5 rounded-xl bg-[#FC6701] text-white font-bold text-sm"
+        >
+          Home এ ফিরে যান
+        </button>
+      </div>
+    );
+  }
+
+  const images = product.images?.length ? product.images : [];
+
+  const handleAddToCart = () => {
+    if (!product.inStock) {
+      toast.error("এই product টি এখন Stock এ নেই");
+      return;
+    }
+    addToCart({
+      ...toCartItem(product),
+      quantity,
+      selectedColor,
+      selectedImage,
+    });
+    toast.success("Cart-এ Add করা হয়েছে! 🛍️", {
+      duration: 2000,
+      id: "cart-toast",
+      style: {
+        borderRadius: "12px",
+        background: "#022043",
+        color: "#fff",
+        zIndex: 9999,
+      },
+    });
+  };
+
+  const handleOrderNow = () => {
+    const colorToUse = selectedColor || product.colors?.[0] || "";
+    const imageToUse = selectedImage || product.images?.[0] || "";
+    navigate("/checkout", {
+      state: {
+        productDetails: {
+          ...toCartItem(product),
+          quantity,
+          selectedColor: colorToUse,
+          selectedImage: imageToUse,
+        },
+      },
+    });
+  };
 
   const discount = product?.oldprice
     ? Math.round(((product.oldprice - product.price) / product.oldprice) * 100)
@@ -115,17 +211,27 @@ export default function ProductDetails() {
                   <Swiper
                     onSwiper={(swiper) => (swiperRef.current = swiper)}
                     onSlideChange={(swiper) => {
-                      if (!product?.images?.length) return;
-                      setSelectedImage(product.images[swiper.activeIndex]);
+                      if (!images.length) return;
+                      setSelectedImage(images[swiper.activeIndex]);
                     }}
                     className="w-full h-full"
                   >
-                    {product?.images?.map((img, i) => (
+                    {images.length === 0 && (
+                      <SwiperSlide>
+                        <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
+                          No image
+                        </div>
+                      </SwiperSlide>
+                    )}
+                    {images.map((img, i) => (
                       <SwiperSlide key={i}>
                         <img
-                          src={img}
+                          src={detailImage(img)}
                           alt={product?.title}
-                          className="w-full h-full object-cover mix-blend-multiply transition-transform duration-500 group-hover:scale-110"
+                          loading={i === 0 ? "eager" : "lazy"}
+                          fetchPriority={i === 0 ? "high" : "auto"}
+                          decoding="async"
+                          className="w-full h-full object-contain mix-blend-multiply transition-transform duration-500 group-hover:scale-110"
                         />
                       </SwiperSlide>
                     ))}
@@ -140,7 +246,7 @@ export default function ProductDetails() {
 
                 {/* Thumbnails */}
                 <div className="flex gap-2 mt-2 md:mt-6 px-3 md:px-0 overflow-x-auto md:pb-2 no-scrollbar">
-                  {product?.images?.map((img, i) => (
+                  {images.map((img, i) => (
                     <button
                       key={i}
                       onClick={() => setSelectedImage(img)}
@@ -183,7 +289,7 @@ export default function ProductDetails() {
                         className="text-yellow-500 fill-yellow-500"
                       />
                       <span className="ml-1 text-xs font-black text-yellow-700">
-                        {product.rating}
+                        {Number(product.rating || 0).toFixed(1)}
                       </span>
                     </div>
                     <span className="text-gray-300 text-[10px]">|</span>
@@ -298,51 +404,16 @@ export default function ProductDetails() {
                 <div className="flex gap-4 w-full">
                   {/* Add to Cart */}
                   <button
-                    onClick={() => {
-                      addToCart({
-                        ...product,
-                        quantity,
-                        selectedColor,
-                        selectedImage,
-                      });
-                      toast.success("Cart-এ Add করা হয়েছে! 🛍️", {
-                        duration: 2000,
-                        id: "cart-toast",
-                        style: {
-                          borderRadius: "12px",
-                          background: "#022043",
-                          color: "#fff",
-                          zIndex: 9999,
-                        },
-                      });
-                    }}
-                    className="flex-1 h-14 bg-white border-2 border-[#FC6701] text-[#FC6701] rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-[#FC6701]/5 transition-all active:scale-95"
+                    onClick={handleAddToCart}
+                    disabled={!product.inStock}
+                    className="disabled:opacity-40 disabled:cursor-not-allowed flex-1 h-14 bg-white border-2 border-[#FC6701] text-[#FC6701] rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-[#FC6701]/5 transition-all active:scale-95"
                   >
                     <ShoppingCart size={20} /> Add to Cart
                   </button>
 
                   {/* Order Now / Request Stock */}
                   <button
-                    onClick={
-                      product.inStock
-                        ? () => {
-                            const colorToUse =
-                              selectedColor || product.colors?.[0] || "";
-                            const imageToUse =
-                              selectedImage || product.images?.[0] || "";
-                            navigate("/checkout", {
-                              state: {
-                                productDetails: {
-                                  ...product,
-                                  quantity,
-                                  selectedColor: colorToUse,
-                                  selectedImage: imageToUse,
-                                },
-                              },
-                            });
-                          }
-                        : handleRequestStock
-                    }
+                    onClick={product.inStock ? handleOrderNow : handleRequestStock}
                     disabled={!product.inStock && clicked}
                     className={`flex-1 h-14 rounded-2xl font-bold shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 ${
                       product.inStock
@@ -391,9 +462,17 @@ export default function ProductDetails() {
             <h2 className="text-xl md:text-2xl font-bold text-[#022043] mb-5">
               Product Description
             </h2>
-            <p className="text-gray-600 leading-relaxed whitespace-pre-line">
-              {product.description}
-            </p>
+            {isPlaceholderData ? (
+              <div className="space-y-2 animate-pulse">
+                <div className="h-3 bg-[#F3E6DA] rounded w-full" />
+                <div className="h-3 bg-[#F3E6DA] rounded w-5/6" />
+                <div className="h-3 bg-[#F3E6DA] rounded w-2/3" />
+              </div>
+            ) : (
+              <p className="text-gray-600 leading-relaxed whitespace-pre-line">
+                {product.description}
+              </p>
+            )}
           </div>
 
           {/* Specifications */}
@@ -475,11 +554,14 @@ export default function ProductDetails() {
             </div>
           </div>
 
+          {!isPlaceholderData && (
           <RelatedProducts
             category={product?.category}
             currentId={product?._id}
             onResult={(data) => setHasRelated(data.length > 0)}
           />
+
+          )}
 
           {hasRelated === false && <TrendingProducts />}
         </div>
@@ -508,26 +590,7 @@ export default function ProductDetails() {
         </div>
 
         <button
-          onClick={
-            product.inStock
-              ? () => {
-                  const colorToUse =
-                    selectedColor || product.colors?.[0] || "";
-                  const imageToUse =
-                    selectedImage || product.images?.[0] || "";
-                  navigate("/checkout", {
-                    state: {
-                      productDetails: {
-                        ...product,
-                        quantity,
-                        selectedColor: colorToUse,
-                        selectedImage: imageToUse,
-                      },
-                    },
-                  });
-                }
-              : handleRequestStock
-          }
+          onClick={product.inStock ? handleOrderNow : handleRequestStock}
           disabled={!product.inStock && clicked}
           className={`flex-[1.5] h-12 rounded-xl font-bold text-xs transition-all ${
             product.inStock
@@ -545,25 +608,9 @@ export default function ProductDetails() {
         </button>
 
         <button
-          onClick={() => {
-            addToCart({
-              ...product,
-              quantity,
-              selectedColor,
-              selectedImage,
-            });
-            toast.success("Cart-এ Add করা হয়েছে! 🛍️", {
-              duration: 2000,
-              id: "cart-toast",
-              style: {
-                borderRadius: "12px",
-                background: "#022043",
-                color: "#fff",
-                zIndex: 9999,
-              },
-            });
-          }}
-          className="flex-1 h-12 bg-[#022043] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2"
+          onClick={handleAddToCart}
+          disabled={!product.inStock}
+          className="disabled:opacity-40 flex-1 h-12 bg-[#022043] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2"
         >
           Cart
         </button>

@@ -2,6 +2,24 @@ import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import { getDeliveryFeeForCity } from "./deliveryFeeController.js";
 import axios from "axios";
+import mongoose from "mongoose";
+import { changeOrderStatus, trackMetaEvent, META_EVENTS } from "../services/orderLifecycle.js";
+
+// Facebook cookie গুলো সঠিক format এ আছে কিনা (fb.1.<time>.<id>)
+// ---------- Order input validation ----------
+const MAX_ITEMS = 20;      // একটা order এ সর্বোচ্চ আলাদা item
+const MAX_QTY = 20;        // একটা item সর্বোচ্চ কয়টা
+
+// 01712345678 / +8801712345678 / 01712-345678 → 01712345678 (ভুল হলে null)
+const normalizePhone = (raw) => {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("88")) d = d.slice(2);
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+};
+
+const cleanStr = (v, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+const safeFbCookie = (v) => (typeof v === "string" && /^fb\.\d\.\d+\.[\w-]+$/.test(v) ? v.slice(0, 300) : undefined);
 
 
 // export const createOrder = async (req, res) => {
@@ -125,36 +143,74 @@ import axios from "axios";
 
 export const createOrder = async (req, res) => {
   try {
-    const { user, items, deliveryInfo } = req.body;
+    const { user, items, deliveryInfo: rawInfo, fbp, fbc, eventSourceUrl, email } = req.body;
 
-    // Validate items
-    if (!items || items.length === 0) {
+    // 🔒 কার order — body থেকে না, login token থেকে।
+    // আগে body তে অন্য কারো user id দিলে order তার "My Orders" এ চলে যেত।
+    if (user && user !== "guest" && !req.user) {
+      // logged-in customer এর token এর মেয়াদ শেষ → 401 দিলে website নিজে token refresh করে আবার পাঠায়
+      return res.status(401).json({ message: "Session expired, please try again" });
+    }
+    const orderUser = req.user?.id || "guest";
+
+    // 🔒 Items check
+    if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: "No items in order" });
     }
+    if (items.length > MAX_ITEMS) {
+      return res.status(400).json({ message: `একটা অর্ডারে সর্বোচ্চ ${MAX_ITEMS}টি আইটেম দেওয়া যাবে` });
+    }
+    for (const item of items) {
+      const q = Number(item?.quantity);
+      if (!mongoose.Types.ObjectId.isValid(item?.productId)) {
+        return res.status(400).json({ message: "Invalid product" });
+      }
+      // আগে -5, 0, 1.5 ইত্যাদি quantity দিলে total negative হতো আর stock বেড়ে যেত
+      if (!Number.isInteger(q) || q < 1 || q > MAX_QTY) {
+        return res.status(400).json({ message: `পরিমাণ ১ থেকে ${MAX_QTY} এর মধ্যে হতে হবে` });
+      }
+      item.quantity = q;
+    }
 
-    // Validate delivery info
-    if (
-      !deliveryInfo ||
-      !deliveryInfo.fullName ||
-      !deliveryInfo.phoneNumber ||
-      !deliveryInfo.region ||
-      !deliveryInfo.city
-    ) {
+    // 🔒 Delivery info check + পরিষ্কার করা
+    const phone = normalizePhone(rawInfo?.phoneNumber);
+    const deliveryInfo = {
+      fullName: cleanStr(rawInfo?.fullName, 100),
+      phoneNumber: phone,
+      region: cleanStr(rawInfo?.region, 100),
+      city: cleanStr(rawInfo?.city, 100),
+      buildingNo: cleanStr(rawInfo?.buildingNo, 200),
+      area: cleanStr(rawInfo?.area, 100),
+      address: cleanStr(rawInfo?.address, 500),
+      landmark: cleanStr(rawInfo?.landmark, 200),
+    };
+    if (deliveryInfo.fullName.length < 2 || !deliveryInfo.region || !deliveryInfo.city) {
       return res.status(400).json({ message: "Delivery info incomplete" });
+    }
+    if (!phone) {
+      return res.status(400).json({ message: "সঠিক মোবাইল নম্বর দিন (যেমন 01712345678)" });
     }
 
     let orderItems = [];
     let subtotal = 0;
     let totalProfit = 0;
 
+    // একই product একাধিক লাইনে (আলাদা রঙ) থাকলে মোট পরিমাণ দিয়ে stock check
+    const qtyByProduct = {};
+    for (const item of items) {
+      const key = String(item.productId);
+      qtyByProduct[key] = (qtyByProduct[key] || 0) + item.quantity;
+    }
+
     // 🔒 STOCK CHECK + PROFIT CALCULATION
     for (let item of items) {
       const product = await Product.findById(item.productId);
-      if (!product) {
+      // unpublished / deleted product অর্ডার করা যাবে না
+      if (!product || product.status !== "published") {
         return res.status(404).json({ message: "Product not found" });
       }
 
-      if (!product.inStock || product.stock < item.quantity) {
+      if (!product.inStock || product.stock < qtyByProduct[String(product._id)]) {
         return res.status(400).json({
           message: `${product.title} is out of stock`
         });
@@ -176,7 +232,7 @@ export const createOrder = async (req, res) => {
         costPrice,
         quantity: item.quantity,
         profit,
-        selectedColor: item.selectedColor || null,
+        selectedColor: cleanStr(item.selectedColor, 50) || null,
         deliveryEnabled: product.deliveryEnabled !== false, // false হলেই Free Delivery
         images: product.images || []
       });
@@ -193,15 +249,21 @@ export const createOrder = async (req, res) => {
 
     // 📦 CREATE ORDER
     const newOrder = new Order({
-      user: user || "guest",
+      user: orderUser,
       items: orderItems,
       totalAmount,
       deliveryFee,
       deliveryInfo,
 
-    
-     
-      
+      // 📊 Meta Conversions API এর জন্য (পরে confirm/deliver হলে server থেকে event যাবে)
+      meta: {
+        fbp: safeFbCookie(fbp),
+        fbc: safeFbCookie(fbc),
+        clientIp: req.ip,
+        userAgent: req.get("user-agent")?.slice(0, 500),
+        eventSourceUrl: typeof eventSourceUrl === "string" ? eventSourceUrl.slice(0, 500) : undefined,
+        email: typeof email === "string" ? email.slice(0, 200) : undefined,
+      },
     });
 
     await newOrder.save();
@@ -219,8 +281,14 @@ export const createOrder = async (req, res) => {
       await product.save();
     }
 
+    // 📊 Meta: শুধু "OrderSubmitted" (এটা sale না)। browser pixel ও একই event_id দেয়, তাই Meta একবারই গোনে।
+    trackMetaEvent(newOrder._id, META_EVENTS.SUBMITTED, { eventId: `submitted_${newOrder._id}` }).catch(() => {});
+
+    // response এ customer এর IP/browser info পাঠানো হবে না
+    newOrder.meta = undefined;
+
     // Emit new order event
-    global.io.emit("new-order", newOrder);
+    global.io.to("admins").emit("new-order", newOrder); // 🔒 শুধু admin (customer এর ঠিকানা/ফোন আছে)
 
     res.status(201).json({
       message: "Order confirmed",
@@ -266,19 +334,41 @@ export const getOrderById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    // ডাটাবেজে _id অথবা tran_id (অনলাইন পেমেন্টের জন্য) দিয়ে খোঁজা
+    // ডাটাবেজে _id অথবা tran_id (অনলাইন পেমেন্টের জন্য) দিয়ে খোঁজা
     const order = await Order.findOne({
       $or: [
         { _id: id.match(/^[0-9a-fA-F]{24}$/) ? id : null }, // MongoDB ID ফরম্যাট চেক
         { tran_id: id } // SSLCommerz এর ট্রানজেকশন আইডি
       ].filter(Boolean)
-    });
+    }).lean();
 
     if (!order) {
-      return res.status(404).json({ message: "অর্ডার পাওয়া যায়নি" });
+      return res.status(404).json({ message: "অর্ডার পাওয়া যায়নি" });
     }
 
-    res.status(200).json(order);
+    // Admin বা order এর মালিক → পুরো order
+    const isOwner = req.user && order.user === req.user.id;
+    if (req.admin || isOwner) return res.status(200).json(order);
+
+    // 🔒 বাকিরা (শুধু order id জানে) → নাম/ফোন/ঠিকানা ছাড়া, শুধু success page এর তথ্য
+    res.status(200).json({
+      _id: order._id,
+      status: order.status,
+      isPaid: order.isPaid,
+      paymentStatus: order.paymentStatus,
+      paymentMethod: order.paymentMethod,
+      totalAmount: order.totalAmount,
+      deliveryFee: order.deliveryFee,
+      createdAt: order.createdAt,
+      items: (order.items || []).map((i) => ({
+        productId: i.productId,
+        title: i.title,
+        price: i.price,
+        quantity: i.quantity,
+        selectedColor: i.selectedColor,
+        images: (i.images || []).slice(0, 1),
+      })),
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -307,13 +397,8 @@ export const updateOrderStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body;
 
-    const order = await Order.findByIdAndUpdate(
-      id,
-      { status },
-      { returnDocument: "after" }
-    );
-
-
+    // ✅ সব status change এখন একটা জায়গা দিয়ে — confirmed/delivered/cancelled/returned আলাদা track হয়
+    const order = await changeOrderStatus(id, status, { source: "admin" });
 
     if (!order) {
       return res.status(404).json({
@@ -322,7 +407,7 @@ export const updateOrderStatus = async (req, res) => {
     }
 
        // 🔴 REALTIME UPDATE
-    global.io.emit("order-updated", order);
+    global.io.to("admins").emit("order-updated", order);
 
     res.status(200).json({
       message: "Order status updated",
@@ -330,7 +415,7 @@ export const updateOrderStatus = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({
+    res.status(error.statusCode || 500).json({
       message: "Failed to update order",
       error: error.message
     });
@@ -419,7 +504,11 @@ export const getOrderStats = async (req, res) => {
           processing: { $sum: { $cond: [{ $eq: ["$status", "processing"] }, 1, 0] } },
           shipped: { $sum: { $cond: [{ $eq: ["$status", "shipped"] }, 1, 0] } },
           delivered: { $sum: { $cond: [{ $eq: ["$status", "delivered"] }, 1, 0] } },
-          cancelled: { $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] } }
+          cancelled: { $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] } },
+          returned: { $sum: { $cond: [{ $eq: ["$status", "returned"] }, 1, 0] } },
+          // কখনো confirm হয়েছিল এমন order (পরে cancel/return হলেও)
+          confirmed: { $sum: { $cond: [{ $ifNull: ["$confirmedAt", false] }, 1, 0] } },
+          deliveredValue: { $sum: { $cond: [{ $eq: ["$status", "delivered"] }, "$totalAmount", 0] } }
         }
       }
     ]);
@@ -431,11 +520,14 @@ export const getOrderStats = async (req, res) => {
       processing: 0, 
       shipped: 0, 
       delivered: 0, 
-      cancelled: 0 
+      cancelled: 0,
+      returned: 0,
+      confirmed: 0,
+      deliveredValue: 0
     };
 
     // Success Rate ক্যালকুলেশন (আপনার আগের লজিক অনুযায়ী)
-    const totalProcessed = data.delivered + data.cancelled;
+    const totalProcessed = data.delivered + data.cancelled + data.returned;
     let successRate = 0;
 
     if (totalProcessed > 0) {
@@ -449,6 +541,17 @@ export const getOrderStats = async (req, res) => {
       shipped: data.shipped,
       delivered: data.delivered,
       cancelled: data.cancelled,
+      returned: data.returned,
+      confirmed: data.confirmed,
+      deliveredValue: data.deliveredValue,
+      // courier এ যাওয়ার পর কত % delivered হয়েছে (return বাদে)
+      deliveryRate: data.delivered + data.returned > 0
+        ? Number(((data.delivered / (data.delivered + data.returned)) * 100).toFixed(2))
+        : 0,
+      // নতুন order এর মধ্যে কত % confirm হয়েছে
+      confirmationRate: data.totalOrders > 0
+        ? Number(((data.confirmed / data.totalOrders) * 100).toFixed(2))
+        : 0,
       successRate: Number(successRate)
     });
 
@@ -506,8 +609,8 @@ console.log("Final Clean Address:", finalAddress);
     // const invoice = "ORD-" + order._id.toString().slice(-6);
 
     // API Credentials (এগুলো .env এ রাখা ভালো, তবে আপনার চাহিদা অনুযায়ী এখানে আপডেট করলাম)
-    // const apiKey = "3gdepacymbsnd7aylbbdefzm12wgkwpr";
-    // const secretKey = "yybhx8hlgwxmxbvx3en6ripr";
+    // const apiKey = "<removed — .env থেকে নিন>";
+    // const secretKey = "<removed — .env থেকে নিন>";
     // const baseURL = "https://portal.packzy.com/api/v1/create_order";
 
     const apiKey = process.env.STEADFAST_API_KEY;
@@ -538,11 +641,12 @@ console.log("Final Clean Address:", finalAddress);
     if (response.data.status === 200) {
       const { tracking_code, consignment_id } = response.data.consignment;
       
-      order.tracking_code = tracking_code;
-      order.consignment_id = consignment_id; // ভবিষ্যতে স্ট্যাটাস চেক করার জন্য সেভ করা ভালো
-      order.status = "shipped";
-      
-      await order.save();
+      // ✅ Courier এ পাঠানো মানে order confirmed → Meta তে Purchase যাবে
+      const updated = await changeOrderStatus(order._id, "shipped", {
+        source: "steadfast",
+        extra: { tracking_code, consignment_id },
+      });
+      global.io?.to("admins").emit("order-updated", updated);
       
       return res.json({ 
         message: "Sent to Steadfast 🚚", 
@@ -573,8 +677,8 @@ console.log("Final Clean Address:", finalAddress);
 //     const addressDetails = `${order.deliveryInfo.address}, ${order.deliveryInfo.city}`;
 
 //     // সরাসরি ভ্যালু বসিয়ে টেস্ট (ডিবাগিং এর জন্য)
-//     const apiKey = "yci1zfdq9epfebbiljkixhkitc617n0x";
-//     const secretKey = "ibgntzpde6rp5tuwh9ucturn";
+//     const apiKey = "<removed — .env থেকে নিন>";
+//     const secretKey = "<removed — .env থেকে নিন>";
 //     const baseURL = "https://portal.packzy.com/api/v1/create_order";
 
 //     console.log("Sending to:", baseURL);

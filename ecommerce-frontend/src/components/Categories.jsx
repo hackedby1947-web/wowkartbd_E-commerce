@@ -271,7 +271,8 @@ export default function Categories() {
     const res = await api.get("/api/products", {
       params: {
         status: "published",
-        search: searchQuery
+        search: searchQuery,
+        lite: true, // ⚡ শুধু card এর data
       }
     });
 
@@ -322,7 +323,7 @@ export default function Categories() {
 
         {products.length > 0 ? (
           products.map((prod) => (
-            <Link key={prod._id} to={`/product/${prod._id}`}>
+            <Link key={prod._id} to={`/product/${prod._id}`} state={{ preview: prod }}>
 
               {/* 🔥 ALL YOUR DESIGN KEPT SAME */}
               <div className="relative bg-white rounded-lg shadow-md overflow-hidden hover:shadow-lg transition cursor-pointer border border-gray-50 h-full flex flex-col">

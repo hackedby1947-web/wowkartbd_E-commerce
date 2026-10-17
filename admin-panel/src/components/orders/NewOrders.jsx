@@ -1,7 +1,6 @@
 
 
 import React, { useState, useEffect } from "react"; // useEffect add korun
-import axios from "axios"; // axios install na thakle 'fetch' use korte paren
 import { MoreVerticalIcon, Truck, Calendar, MapPin, Hash, Loader2 } from "lucide-react";
 import api from "../../api";
 
@@ -91,7 +90,8 @@ useEffect(() => {
 
 const updateOrderStatus = async (orderId, status) => {
   try {
-    await axios.put(`http://localhost:5000/api/orders/${orderId}/status`, {
+    // ✅ আগে http://localhost:5000 hardcode ছিল — live admin panel এ কাজ করত না
+    await api.put(`/api/orders/${orderId}/status`, {
       status: status,
     });
 

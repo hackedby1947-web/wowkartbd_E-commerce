@@ -1,7 +1,10 @@
+import "./config/env.js" // ⚠️ সবার আগে — .env load
 import express from "express"
 import cors from "cors"
-import dotenv from "dotenv"
-dotenv.config()
+import compression from "compression"
+import jwt from "jsonwebtoken"
+import { assertSecrets, adminSecret, accessSecret } from "./config/secrets.js"
+import Admin from "./models/Admin.js"
 import connectDB from "./config/db.js"
 import productRoutes from "./routes/productRoutes.js"
 import deliveryFeeRoutes from "./routes/deliveryfeeRoutes.js";
@@ -30,7 +33,20 @@ import bannerRoutes from "./routes/bannerRoutes.js";
 
 
 
+// 🔒 Login secret না থাকলে/দুর্বল হলে server চালুই হবে না
+assertSecrets()
+
 const app = express()
+
+// Render এর proxy এর পেছনে customer এর আসল IP পাওয়ার জন্য (Meta Conversions API তে লাগে)
+app.set("trust proxy", 1);
+
+// ⚡ Health check — UptimeRobot / cron-job.org দিয়ে প্রতি ১০ মিনিটে ping করলে
+// Render free server ঘুমাবে না (cold start এর ৩০-৬০ সেকেন্ড delay থাকবে না)
+app.get("/health", (req, res) => res.status(200).send("ok"));
+
+// ⚡ gzip compression — JSON response ৭০-৮০% ছোট হয়ে যায়
+app.use(compression());
 
 // middleware
 app.use(cookieParser()); // 🔹 সব route আগে
@@ -54,15 +70,42 @@ app.set('socketio', io);
 
 global.io = io;
 
+// 🔒 Socket login: কে admin, কে customer — token দেখে ঠিক হয়
+// admin → "admins" room (সব নতুন order/message পায়)
+// customer → শুধু নিজের room (নিজের chat এর message পায়)
+// token ছাড়া visitor → কোনো room এ না, কিছুই পায় না
+io.use(async (socket, next) => {
+  socket.data.role = "guest";
+  const token = socket.handshake.auth?.token;
+  if (!token) return next();
+
+  try {
+    const decoded = jwt.verify(token, adminSecret());
+    if (await Admin.exists({ _id: decoded.id })) {
+      socket.data.role = "admin";
+      return next();
+    }
+  } catch { /* admin token না */ }
+
+  try {
+    const decoded = jwt.verify(token, accessSecret());
+    if (decoded.id) {
+      socket.data.role = "user";
+      socket.data.userId = String(decoded.id);
+    }
+  } catch { /* invalid/expired token → guest */ }
+
+  next();
+});
+
 io.on("connection", (socket) => {
-  console.log("Admin connected:", socket.id);
+  if (socket.data.role === "admin") socket.join("admins");
+  if (socket.data.role === "user") socket.join(socket.data.userId);
 
-   socket.on("joinChat", (userId) => {
-    socket.join(userId); // user-specific room
-  });
-
-  socket.on("disconnect", () => {
-    console.log("Admin disconnected");
+  // আগে যে কেউ যেকোনো userId দিয়ে join করে অন্যের chat শুনতে পারত
+  socket.on("joinChat", (userId) => {
+    if (socket.data.role === "admin" && userId) socket.join(String(userId));
+    else if (socket.data.role === "user") socket.join(socket.data.userId); // শুধু নিজের room
   });
 });
 
@@ -84,8 +127,6 @@ const allowedOrigins = [
 const corsOptions = {
   origin: function (origin, callback) {
 
-    console.log("Origin:", origin); // debug
-
     // ✅ allow no-origin OR null-origin requests
     if (!origin || origin === 'null') {
       return callback(null, true);
@@ -96,12 +137,15 @@ const corsOptions = {
       return callback(null, true);
     }
 
-    // ✅ trusted external (SSLCommerz)
-    const trustedExternal = ['sslcommerz.com'];
-
-    if (trustedExternal.some(domain => origin.includes(domain))) {
-      return callback(null, true);
-    }
+    // ✅ trusted external (SSLCommerz) — শুধু আসল sslcommerz.com বা তার subdomain
+    // আগে "sslcommerz.com.hacker.site" এর মতো যেকোনো domain ও pass করে যেত
+    try {
+      const { hostname, protocol } = new URL(origin);
+      const trusted = ['sslcommerz.com'];
+      if (protocol === 'https:' && trusted.some(d => hostname === d || hostname.endsWith('.' + d))) {
+        return callback(null, true);
+      }
+    } catch { /* invalid origin */ }
 
     // ❌ block others
     return callback(new Error(`CORS blocked for origin: ${origin}`));
@@ -171,6 +215,24 @@ app.use("/api", addressRoutes);
 
 app.use("/api/messages", messageRoutes);
 
+
+// 🔒 সব error এক জায়গায় — ভুল file, বড় file, CORS ইত্যাদিতে server এর ভেতরের তথ্য বাইরে যাবে না
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  if (err.name === "MulterError") {
+    const msg = err.code === "LIMIT_FILE_SIZE" ? "ছবি সর্বোচ্চ 5MB হতে পারবে" : "ছবি upload এ সমস্যা: " + err.code;
+    return res.status(400).json({ message: msg });
+  }
+  if (err.message?.startsWith("CORS blocked")) {
+    return res.status(403).json({ message: "Not allowed" });
+  }
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request অনেক বড়" });
+  }
+  const status = err.statusCode || err.status || 500;
+  if (status >= 500) console.error("Server error:", err);
+  res.status(status).json({ message: status >= 500 ? "Server error" : err.message });
+});
 
 const PORT = process.env.PORT || 5000
 

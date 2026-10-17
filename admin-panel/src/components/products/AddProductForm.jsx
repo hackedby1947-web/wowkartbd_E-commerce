@@ -1,737 +1,395 @@
-
-
-import { useState } from "react";
-import { PackagePlus, Image, Tag, X, ChevronDown } from "lucide-react";
+import { useState, useRef, useEffect, useMemo } from "react";
+import { PackagePlus, X, Loader2 } from "lucide-react";
 import api from "../../api";
 import CategorySelect from "./CategorySelect";
 import FreeDeliveryToggle from "./FreeDeliveryToggle";
 
-const AddProductForm = () => {
-const [images, setImages] = useState([]);
-const [colors, setColors] = useState([]);
+const MAX_IMAGES = 5;
 
-  const [formData, setFormData] = useState({
-    title: "",
-    price: "",
-    costPrice: "",
-    oldprice: "",
-    brand: "RoyalCartX",
-    stock: "",
-    category: "Speakers",
-    freeDelivery: false,
-    specifications: "",
-    description: "",
-    images: "",
-    
-  });
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-  };
-
-
-
-
-const handleSubmit = async (e) => {
-  e.preventDefault();
-
-  // "Other" সিলেক্ট করে নাম না লিখলে আটকে দেবে
-  if (!formData.category.trim()) {
-    alert("Category select করুন, অথবা Other দিলে নতুন ক্যাটাগরির নাম লিখুন");
-    return;
-  }
-
-  try {
-    const formDataUpload = new FormData();
-
-    // আপনার আগের মতই পেলোড তৈরি করা
-    const payload = {
-      ...formData,
-      price: Number(formData.price),
-      costPrice: Number(formData.costPrice),
-      stock: Number(formData.stock),
-      specifications: formData.specifications.split(","),
-      deliveryEnabled: !formData.freeDelivery, // Free Delivery চালু = deliveryEnabled false
-      // colors এখানে আর দরকার নেই কারণ আমরা আলাদাভাবে append করব
-    };
-
-    delete payload.freeDelivery; // শুধু UI এর জন্য, database এ যাবে না
-
-    // সাধারণ ডাটাগুলো append করা
-    Object.keys(payload).forEach((key) => {
-      // specifications এবং অন্যান্য সব ফিল্ড আগের মতোই যাবে
-      formDataUpload.append(key, payload[key]);
-    });
-
-    // ✅ কালার পাঠানোর সঠিক লজিক:
-    // আলাদা 'colors' স্টেট থেকে লুপ চালিয়ে append করতে হবে
-    if (colors.length > 0) {
-      colors.forEach((color) => {
-        formDataUpload.append("colors", color); 
-      });
-    }
-
-    // images আগের মতোই থাকবে
-    for (let i = 0; i < images.length; i++) {
-      formDataUpload.append("images", images[i]);
-    }
-
-    await api.post("/api/products", formDataUpload);
-
-    alert("Product Added Successfully");
-    // সফল হলে স্টেট রিসেট করতে পারেন
-   setFormData({
+const EMPTY_FORM = {
   title: "",
   price: "",
   costPrice: "",
   oldprice: "",
-  brand: "RoyalCartX", // ডিফল্ট ব্র্যান্ড
+  brand: "RoyalCartX",
   stock: "",
-  category: "Speakers", // ডিফল্ট ক্যাটাগরি
+  category: "Speakers",
   freeDelivery: false,
   specifications: "",
   description: "",
-});
-setColors([]);
-setImages([]);
-e.target.reset();
-   
-
-  } catch (error) {
-    console.error("Product upload error:", error);
-    alert("Error uploading product!");
-  }
 };
 
-const handleColorInput = (value) => {
-  const newColor = value.trim();
-  if (newColor && !colors.includes(newColor)) {
-    setColors([...colors, newColor]);
-  }
-};
+// ⚡ Upload এর আগে ছবি ছোট করা (1600px, ~80% quality)
+// ফোনের 4-8MB ছবি → 200-400KB, তাই upload অনেক দ্রুত হয়
+const compressImage = (file, maxSize = 1600, quality = 0.82) =>
+  new Promise((resolve) => {
+    if (!file.type.startsWith("image/") || file.type === "image/gif") return resolve(file);
 
-const removeColor = (index) => {
-  setColors(colors.filter((_, i) => i !== index));
-};
+    const url = URL.createObjectURL(file);
+    const img = new Image();
 
-return (
-  <div className="w-[92%] sm:w-full max-w-3xl mx-auto ml-0.5 bg-white p-5 sm:p-6 rounded-2xl shadow-xl border border-gray-100 mt-5
-   no-scrollbar overflow-y-auto max-h-[90vh] lg:max-h-[95vh]"> 
-  
-  {/* Header */}
-  <div className="flex items-center gap-2  mb-1 ">
-    <div className="p-1.5 bg-indigo-50 rounded-lg">
-      <PackagePlus size={18} className="text-indigo-600" />
-    </div>
-    <h2 
-    className="text-sm font-semibold text-gray-800">
-      Add New Product
-    </h2>
-  </div>
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+      // transparent PNG কালো না হয়ে সাদা background পাবে
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-  <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-1 lg:gap-2">
+      canvas.toBlob(
+        (blob) => {
+          URL.revokeObjectURL(url);
+          // ছোট না হলে আসল file ই পাঠাও
+          if (!blob || blob.size >= file.size) return resolve(file);
+          const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+          resolve(new File([blob], name, { type: "image/jpeg" }));
+        },
+        "image/jpeg",
+        quality
+      );
+    };
 
-    {/* Title */}
-    <div className="col-span-2">
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Product Title
-      </label>
-      <input
-        name="title"
-        onChange={handleChange}
-        placeholder="AirPods Pro Max"
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div>
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
 
-    {/* Brand */}
-    {/* <div>
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Brand
-      </label>
-      <input
-        name="brand"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div> */}
+    img.src = url;
+  });
 
-    <div className="space-y-1">
-  <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">
-    Brand
-  </label>
-  <input
-    name="brand"
-    value={formData.brand} // স্টেট থেকে ভ্যালু আসবে
-    onChange={handleChange}
-    className="w-full bg-gray-50/80 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-xl px-3 py-2 text-sm outline-none transition-all font-semibold text-indigo-600"
-  />
-</div>
+const AddProductForm = () => {
+  const [images, setImages] = useState([]);
+  const [colors, setColors] = useState([]);
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
-    {/* Category */}
-    {/* <div>
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Category
-      </label>
-      <input
-        name="category"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div> */}
+  // 🔒 Double click আটকানো
+  const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState("");
+  const submittingRef = useRef(false); // state update হতে দেরি হয়, ref সাথে সাথে বদলায়
+  const fileInputRef = useRef(null);
 
-    <div className="space-y-1">
-  <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">
-    Category
-  </label>
-  <CategorySelect
-    value={formData.category}
-    onChange={(name) => setFormData((f) => ({ ...f, category: name }))}
-  />
-</div>
+  // ছবির preview — প্রতি render এ নতুন URL বানানো হবে না, পুরনোগুলো মুছে যাবে
+  const previews = useMemo(() => images.map((f) => URL.createObjectURL(f)), [images]);
+  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
 
-    {/* Delivery */}
-    <div className="space-y-1">
-      <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">
-        Delivery
-      </label>
-      <FreeDeliveryToggle
-        free={formData.freeDelivery}
-        onChange={(free) => setFormData((f) => ({ ...f, freeDelivery: free }))}
-      />
-    </div>
+  const handleChange = (e) => {
+    setFormData((f) => ({ ...f, [e.target.name]: e.target.value }));
+  };
 
-    {/* Price */}
-    <div>
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Price
-      </label>
-      <input
-        type="number"
-        name="price"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div>
+  const handleImageSelect = (e) => {
+    const selected = Array.from(e.target.files || []).filter((f) => f.type.startsWith("image/"));
+    e.target.value = ""; // একই ছবি আবার select করা যাবে
 
-    {/* Cost Price */}
-    <div>
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Cost Price
-      </label>
-      <input
-        type="number"
-        name="costPrice"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div>
-
-    {/* Old Price */}
-    <div>
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Old Price
-      </label>
-      <input
-        type="number"
-        name="oldprice"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div>
-
-    {/* Stock */}
-    <div>
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Stock
-      </label>
-      <input
-        type="number"
-        name="stock"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div>
-
-
-{/* Colors
-<div className="col-span-2">
-  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-    Colors
-  </label>
-  <input
-    name="colors"
-    onChange={handleChange}
-    placeholder="Red, Blue, Black"
-    className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none"
-  />
-</div> */}
-
-{/* Colors Section */}
-<div className="col-span-2">
-  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-    Product Colors
-  </label>
-  
-  <div className="flex flex-wrap items-center gap-3 p-2 border border-gray-200 rounded-xl bg-gray-50/30 focus-within:border-indigo-500 focus-within:bg-white transition-all">
-    
-    {/* Input Box - এটি এখন ছোট থাকবে */}
-    <input
-      type="text"
-      placeholder="Type & Enter"
-      className="w-28 sm:w-32 bg-transparent text-sm outline-none px-1 py-1"
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          if (e.target.value.trim() !== "") {
-            handleColorInput(e.target.value);
-            e.target.value = "";
-          }
-        }
-      }}
-    />
-
-    {/* Vertical Divider */}
-    <div className="h-6 w-px bg-gray-200 hidden sm:block"></div>
-
-    {/* Added Colors Display - ডান পাশে জমা হবে */}
-    <div className="flex flex-wrap gap-2">
-      {colors.map((color, index) => (
-        <div
-          key={index}
-          className="flex items-center gap-1.5 bg-white text-gray-700 px-2.5 py-1 rounded-lg text-xs font-bold border border-gray-200 shadow-sm hover:border-red-200 group transition-all"
-        >
-          <span 
-            className="w-2 h-2 rounded-full shadow-inner" 
-            style={{ backgroundColor: color.toLowerCase() }}
-          ></span>
-          <span className="capitalize">{color}</span>
-          <button
-            type="button"
-            onClick={() => removeColor(index)}
-            className="text-gray-400 hover:text-red-500 transition-colors ml-1"
-          >
-            <X size={14} strokeWidth={3} />
-          </button>
-        </div>
-      ))}
-      
-      {colors.length === 0 && (
-        <span className="text-[10px] text-gray-400 italic">No colors added yet</span>
-      )}
-    </div>
-  </div>
-</div>
-
-    {/* Images */}
-   <div className="col-span-2">
-  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-    Product Images
-  </label>
-
-  <input
-    type="file"
-    name="images"
-    multiple
-    accept="image/*"
-
-     onChange={(e) => {
-
-    const selected = Array.from(e.target.files);
-
-    if (images.length + selected.length > 5) {
-      alert("You can upload maximum 5 images");
+    if (images.length + selected.length > MAX_IMAGES) {
+      alert(`সর্বোচ্চ ${MAX_IMAGES}টি ছবি দেওয়া যাবে`);
       return;
     }
-
     setImages((prev) => [...prev, ...selected]);
+  };
 
-  }}
-    className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none file:mr-3 file:py-1 file:px-3 file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-600 hover:file:bg-indigo-100"
-  />
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submittingRef.current) return; // দ্বিতীয় click কিছুই করবে না
 
-</div>
+    // ✅ Validation — server এ যাওয়ার আগেই ভুল ধরা
+    if (!formData.title.trim()) return alert("Product এর নাম লিখুন");
+    if (!formData.category.trim()) {
+      return alert("Category select করুন, অথবা Other দিলে নতুন ক্যাটাগরির নাম লিখুন");
+    }
+    const price = Number(formData.price);
+    const costPrice = Number(formData.costPrice);
+    const stock = Number(formData.stock);
+    const oldprice = formData.oldprice === "" ? null : Number(formData.oldprice);
 
-{images.length > 0 && (
-  <div className="col-span-2 grid grid-cols-4 sm:grid-cols-5 gap-2">
+    if (!(price > 0)) return alert("সঠিক Price দিন");
+    if (!(costPrice >= 0) || formData.costPrice === "") return alert("Cost Price দিন");
+    if (!Number.isInteger(stock) || stock < 0 || formData.stock === "") return alert("Stock সংখ্যা দিন");
+    if (oldprice !== null && !(oldprice > 0)) return alert("Old Price সঠিক নয়");
+    if (images.length === 0) return alert("কমপক্ষে ১টি ছবি দিন");
 
-    {images.map((img, index) => (
-      <div key={index} className="relative">
+    submittingRef.current = true;
+    setSubmitting(true);
 
-        <img
-          src={URL.createObjectURL(img)}
-          alt=""
-          className="w-full h-20 object-cover rounded-lg border"
-        />
+    try {
+      // ⚡ ছবি ছোট করা (একসাথে সবগুলো)
+      setProgress("ছবি প্রস্তুত হচ্ছে...");
+      const compressed = await Promise.all(images.map((img) => compressImage(img)));
 
-        <button
-          type="button"
-          onClick={() =>
-            setImages(images.filter((_, i) => i !== index))
-          }
-          className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center"
-        >
-          ✕
-        </button>
+      const fd = new FormData();
+      fd.append("title", formData.title.trim());
+      fd.append("brand", formData.brand.trim());
+      fd.append("category", formData.category.trim());
+      fd.append("price", price);
+      fd.append("costPrice", costPrice);
+      fd.append("stock", stock);
+      if (oldprice !== null) fd.append("oldprice", oldprice);
+      fd.append("description", formData.description);
+      fd.append("deliveryEnabled", !formData.freeDelivery); // Free Delivery চালু = deliveryEnabled false
 
-      </div>
-    ))}
+      formData.specifications
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .forEach((s) => fd.append("specifications", s));
 
-  </div>
-)}
+      colors.forEach((color) => fd.append("colors", color));
+      compressed.forEach((img) => fd.append("images", img));
 
-    {/* Specifications */}
-<div className="col-span-2">
-  <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-    Specifications
-  </label>
-  <textarea
-    name="specifications"
-     rows="2"
-    onChange={handleChange}
-    placeholder="Waterproof, Bluetooth 5.3, 20h Battery"
-    className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-  />
-</div>
+      await api.post("/api/products", fd, {
+        onUploadProgress: (ev) => {
+          if (!ev.total) return;
+          const pct = Math.round((ev.loaded / ev.total) * 100);
+          setProgress(pct < 100 ? `Upload হচ্ছে... ${pct}%` : "Server এ save হচ্ছে...");
+        },
+      });
 
-    {/* Description */}
-    <div className="col-span-2">
-      <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
-        Description
-      </label>
-      <textarea
-        name="description"
-        rows="3"
-        onChange={handleChange}
-        className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm   outline-none"
-      />
-    </div>
+      alert("Product যোগ হয়েছে ✅");
 
-    {/* Submit */}
-    <button
-      type="submit"
-      className="col-span-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2 rounded-lg transition shadow-md shadow-indigo-200"
+      // Reset
+      setFormData(EMPTY_FORM);
+      setColors([]);
+      setImages([]);
+    } catch (error) {
+      console.error("Product upload error:", error);
+      // server এর আসল কারণ দেখাবে (যেমন: ছবি 5MB এর বেশি, login শেষ)
+      const msg =
+        error.response?.status === 401 || error.response?.status === 403
+          ? "Login এর মেয়াদ শেষ, আবার login করুন"
+          : error.response?.data?.message || error.response?.data?.error || "Product upload হয়নি, আবার চেষ্টা করুন";
+      alert(msg);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+      setProgress("");
+    }
+  };
+
+  const handleColorInput = (value) => {
+    const newColor = value.trim();
+    if (newColor && !colors.includes(newColor)) {
+      setColors([...colors, newColor]);
+    }
+  };
+
+  const removeColor = (index) => {
+    setColors(colors.filter((_, i) => i !== index));
+  };
+
+  const inputCls = "w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none disabled:bg-gray-50";
+
+  return (
+    <div
+      className="w-[92%] sm:w-full max-w-3xl mx-auto ml-0.5 bg-white p-5 sm:p-6 rounded-2xl shadow-xl border border-gray-100 mt-5
+   no-scrollbar overflow-y-auto max-h-[90vh] lg:max-h-[95vh]"
     >
-      Upload Product
-    </button>
+      {/* Header */}
+      <div className="flex items-center gap-2 mb-1">
+        <div className="p-1.5 bg-indigo-50 rounded-lg">
+          <PackagePlus size={18} className="text-indigo-600" />
+        </div>
+        <h2 className="text-sm font-semibold text-gray-800">Add New Product</h2>
+      </div>
 
-  </form>
-</div>
+      <form onSubmit={handleSubmit} className="grid grid-cols-2 gap-1 lg:gap-2">
+        {/* upload চলার সময় পুরো form বন্ধ থাকবে */}
+        <fieldset disabled={submitting} className="contents">
+          {/* Title */}
+          <div className="col-span-2">
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Product Title</label>
+            <input
+              name="title"
+              value={formData.title}
+              onChange={handleChange}
+              placeholder="AirPods Pro Max"
+              className={inputCls}
+            />
+          </div>
+
+          {/* Brand */}
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">Brand</label>
+            <input
+              name="brand"
+              value={formData.brand}
+              onChange={handleChange}
+              className="w-full bg-gray-50/80 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-xl px-3 py-2 text-sm outline-none transition-all font-semibold text-indigo-600"
+            />
+          </div>
+
+          {/* Category */}
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">Category</label>
+            <CategorySelect
+              value={formData.category}
+              onChange={(name) => setFormData((f) => ({ ...f, category: name }))}
+            />
+          </div>
+
+          {/* Delivery */}
+          <div className="space-y-1">
+            <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tight">Delivery</label>
+            <FreeDeliveryToggle
+              free={formData.freeDelivery}
+              onChange={(free) => setFormData((f) => ({ ...f, freeDelivery: free }))}
+            />
+          </div>
+
+          {/* Price */}
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Price</label>
+            <input type="number" min="0" name="price" value={formData.price} onChange={handleChange} className={inputCls} />
+          </div>
+
+          {/* Cost Price */}
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Cost Price</label>
+            <input type="number" min="0" name="costPrice" value={formData.costPrice} onChange={handleChange} className={inputCls} />
+          </div>
+
+          {/* Old Price */}
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Old Price</label>
+            <input type="number" min="0" name="oldprice" value={formData.oldprice} onChange={handleChange} className={inputCls} />
+          </div>
+
+          {/* Stock */}
+          <div>
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Stock</label>
+            <input type="number" min="0" step="1" name="stock" value={formData.stock} onChange={handleChange} className={inputCls} />
+          </div>
+
+          {/* Colors */}
+          <div className="col-span-2">
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Product Colors</label>
+
+            <div className="flex flex-wrap items-center gap-3 p-2 border border-gray-200 rounded-xl bg-gray-50/30 focus-within:border-indigo-500 focus-within:bg-white transition-all">
+              <input
+                type="text"
+                placeholder="Type & Enter"
+                className="w-28 sm:w-32 bg-transparent text-sm outline-none px-1 py-1"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (e.target.value.trim() !== "") {
+                      handleColorInput(e.target.value);
+                      e.target.value = "";
+                    }
+                  }
+                }}
+              />
+
+              <div className="h-6 w-px bg-gray-200 hidden sm:block"></div>
+
+              <div className="flex flex-wrap gap-2">
+                {colors.map((color, index) => (
+                  <div
+                    key={color}
+                    className="flex items-center gap-1.5 bg-white text-gray-700 px-2.5 py-1 rounded-lg text-xs font-bold border border-gray-200 shadow-sm"
+                  >
+                    <span className="w-2 h-2 rounded-full shadow-inner" style={{ backgroundColor: color.toLowerCase() }}></span>
+                    <span className="capitalize">{color}</span>
+                    <button
+                      type="button"
+                      onClick={() => removeColor(index)}
+                      aria-label={`Remove ${color}`}
+                      className="text-gray-400 hover:text-red-500 transition-colors ml-1"
+                    >
+                      <X size={14} strokeWidth={3} />
+                    </button>
+                  </div>
+                ))}
+
+                {colors.length === 0 && <span className="text-[10px] text-gray-400 italic">No colors added yet</span>}
+              </div>
+            </div>
+          </div>
+
+          {/* Images */}
+          <div className="col-span-2">
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">
+              Product Images ({images.length}/{MAX_IMAGES})
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              onChange={handleImageSelect}
+              disabled={submitting || images.length >= MAX_IMAGES}
+              className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none file:mr-3 file:py-1 file:px-3 file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-600 hover:file:bg-indigo-100 disabled:opacity-50"
+            />
+          </div>
+
+          {images.length > 0 && (
+            <div className="col-span-2 grid grid-cols-4 sm:grid-cols-5 gap-2">
+              {images.map((img, index) => (
+                <div key={`${img.name}-${img.lastModified}-${index}`} className="relative">
+                  <img src={previews[index]} alt="" className="w-full h-20 object-cover rounded-lg border" />
+                  {index === 0 && (
+                    <span className="absolute bottom-1 left-1 bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded">
+                      Main
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setImages(images.filter((_, i) => i !== index))}
+                    aria-label="Remove image"
+                    className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Specifications */}
+          <div className="col-span-2">
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Specifications</label>
+            <textarea
+              name="specifications"
+              rows="2"
+              value={formData.specifications}
+              onChange={handleChange}
+              placeholder="Waterproof, Bluetooth 5.3, 20h Battery"
+              className={inputCls}
+            />
+          </div>
+
+          {/* Description */}
+          <div className="col-span-2">
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Description</label>
+            <textarea
+              name="description"
+              rows="3"
+              value={formData.description}
+              onChange={handleChange}
+              className={inputCls}
+            />
+          </div>
+        </fieldset>
+
+        {/* Submit */}
+        <button
+          type="submit"
+          disabled={submitting}
+          className="col-span-2 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2 rounded-lg transition shadow-md shadow-indigo-200 disabled:bg-indigo-400 disabled:cursor-not-allowed"
+        >
+          {submitting ? (
+            <>
+              <Loader2 size={16} className="animate-spin" />
+              {progress || "Upload হচ্ছে..."}
+            </>
+          ) : (
+            "Upload Product"
+          )}
+        </button>
+      </form>
+    </div>
   );
 };
 
 export default AddProductForm;
-
-// import { useState } from "react";
-// import { PackagePlus, Image, Tag, X, Plus } from "lucide-react";
-// import api from "../../api";
-
-// const AddProductForm = () => {
-// const [images, setImages] = useState([]);
-// const [colors, setColors] = useState([]);
-
-//   const [formData, setFormData] = useState({
-//     title: "",
-//     price: "",
-//     costPrice: "",
-//     oldprice: "",
-//     brand: "",
-//     stock: "",
-//     category: "",
-//     specifications: "",
-//     description: "",
-//     images: "",
-    
-//   });
-
-//   const handleChange = (e) => {
-//     setFormData({
-//       ...formData,
-//       [e.target.name]: e.target.value
-//     });
-//   };
-
-// //  const handleSubmit = async (e) => {
-// //   e.preventDefault();
-
-// //   try {
-
-// //     const formDataUpload = new FormData();
-
-// //     const payload = {
-// //       ...formData,
-// //       price: Number(formData.price),
-// //       costPrice: Number(formData.costPrice),
-// //       stock: Number(formData.stock),
-// //       specifications: formData.specifications.split(","),
-// //       colors: formData.colors
-// //   .split(/[\s,]+/)
-// //   .map(c => c.trim())
-// //   .filter(c => c)
-      
-// //     };
-
-
-// //     Object.keys(payload).forEach((key) => {
-// //       formDataUpload.append(key, payload[key]);
-// //     });
-
-// //     // images
-// //     for (let i = 0; i < images.length; i++) {
-// //       formDataUpload.append("images", images[i]);
-// //     }
-
-// //     await api.post("/api/products", formDataUpload);
-
-// //     alert("Product Added Successfully");
-
-// //   } catch (error) {
-// //     console.error("Product upload error:", error);
-// //   }
-// // };
-
-
-// const handleSubmit = async (e) => {
-//   e.preventDefault();
-
-//   try {
-//     const formDataUpload = new FormData();
-
-//     // আপনার আগের মতই পেলোড তৈরি করা
-//     const payload = {
-//       ...formData,
-//       price: Number(formData.price),
-//       costPrice: Number(formData.costPrice),
-//       stock: Number(formData.stock),
-//       specifications: formData.specifications.split(","),
-//       // colors এখানে আর দরকার নেই কারণ আমরা আলাদাভাবে append করব
-//     };
-
-//     // সাধারণ ডাটাগুলো append করা
-//     Object.keys(payload).forEach((key) => {
-//       // specifications এবং অন্যান্য সব ফিল্ড আগের মতোই যাবে
-//       formDataUpload.append(key, payload[key]);
-//     });
-
-//     // ✅ কালার পাঠানোর সঠিক লজিক:
-//     // আলাদা 'colors' স্টেট থেকে লুপ চালিয়ে append করতে হবে
-//     if (colors.length > 0) {
-//       colors.forEach((color) => {
-//         formDataUpload.append("colors", color); 
-//       });
-//     }
-
-//     // images আগের মতোই থাকবে
-//     for (let i = 0; i < images.length; i++) {
-//       formDataUpload.append("images", images[i]);
-//     }
-
-//     await api.post("/api/products", formDataUpload);
-
-//     alert("Product Added Successfully");
-//     // সফল হলে স্টেট রিসেট করতে পারেন
-//     setFormData({});
-//     setColors([]);
-//     setImages([]);
-//    e.target.reset();
-//   } catch (error) {
-//     console.error("Product upload error:", error);
-//     alert("Error uploading product!");
-//   }
-// };
-
-// const handleColorInput = (value) => {
-//   const newColor = value.trim();
-//   if (newColor && !colors.includes(newColor)) {
-//     setColors([...colors, newColor]);
-//   }
-// };
-
-// const removeColor = (index) => {
-//   setColors(colors.filter((_, i) => i !== index));
-// };
-
-// return (
-
-
-// <div className="w-[95%] sm:w-full max-w-3xl mx-auto bg-white p-6 sm:p-8 rounded-[2rem] shadow-2xl shadow-indigo-100/50 border border-gray-100 mt-5 no-scrollbar overflow-y-auto max-h-[90vh] lg:max-h-[95vh]"> 
-  
-//   {/* Header Section */}
-//   <div className="flex items-center gap-3 mb-4">
-//     <div className="p-2.5 bg-indigo-600 rounded-2xl shadow-lg shadow-indigo-200">
-//       <PackagePlus size={22} className="text-white" />
-//     </div>
-//     <div>
-//       <h2 className="text-lg font-bold text-gray-800">Add New Product</h2>
-//       <p className="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">Inventory Management</p>
-//     </div>
-//   </div>
-
-//   <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-4 ">
-
-//     {/* Product Title - Full Width */}
-//     <div className="md:col-span-2 space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Product Title</label>
-//       <input
-//         name="title"
-//         onChange={handleChange}
-//         placeholder="Premium Banarasi Saree"
-//         className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-2xl px-4 py-3 text-sm outline-none transition-all duration-200 placeholder:text-gray-300 shadow-sm focus:shadow-indigo-50"
-//       />
-//     </div>
-
-//     {/* Brand & Category */}
-//     <div className="space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Brand Name</label>
-//       <input
-//         name="brand"
-//         onChange={handleChange}
-//         className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-2xl px-4 py-3 text-sm outline-none transition-all duration-200"
-//       />
-//     </div>
-
-//     <div className="space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Category</label>
-//       <input
-//         name="category"
-//         onChange={handleChange}
-//         className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-2xl px-4 py-3 text-sm outline-none transition-all duration-200"
-//       />
-//     </div>
-
-//     {/* Pricing Row - Desktop 3 columns, Mobile 2 columns */}
-//     <div className="md:col-span-2 grid grid-cols-2 lg:grid-cols-4 gap-4">
-//       <div className="space-y-1.5">
-//         <label className="text-[11px] font-bold text-gray-500 ml-1 uppercase">Price</label>
-//         <input type="number" name="price" onChange={handleChange} className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-xl px-4 py-2.5 text-sm outline-none transition-all" />
-//       </div>
-//       <div className="space-y-1.5">
-//         <label className="text-[11px] font-bold text-gray-500 ml-1 uppercase">Cost</label>
-//         <input type="number" name="costPrice" onChange={handleChange} className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-xl px-4 py-2.5 text-sm outline-none transition-all" />
-//       </div>
-//       <div className="space-y-1.5">
-//         <label className="text-[11px] font-bold text-gray-500 ml-1 uppercase">Old Price</label>
-//         <input type="number" name="oldprice" onChange={handleChange} className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-xl px-4 py-2.5 text-sm outline-none transition-all" />
-//       </div>
-//       <div className="space-y-1.5">
-//         <label className="text-[11px] font-bold text-gray-500 ml-1 uppercase">Stock</label>
-//         <input type="number" name="stock" onChange={handleChange} className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-xl px-4 py-2.5 text-sm outline-none transition-all" />
-//       </div>
-//     </div>
-
-//     {/* Colors Section */}
-//     <div className="md:col-span-2 space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Product Colors</label>
-//       <div className="flex flex-wrap items-center gap-3 p-3 border border-gray-200 rounded-2xl bg-gray-50/30 focus-within:border-indigo-500 focus-within:bg-white transition-all shadow-inner">
-//         <input
-//           type="text"
-//           placeholder="Add color & press Enter"
-//           className="flex-1 min-w-[120px] bg-transparent text-sm outline-none px-2"
-//           onKeyDown={(e) => {
-//             if (e.key === "Enter") {
-//               e.preventDefault();
-//               if (e.target.value.trim() !== "") {
-//                 handleColorInput(e.target.value);
-//                 e.target.value = "";
-//               }
-//             }
-//           }}
-//         />
-//         <div className="flex flex-wrap gap-2">
-//           {colors.map((color, index) => (
-//             <div key={index} className="flex items-center gap-2 bg-white text-gray-700 px-3 py-1.5 rounded-xl text-xs font-bold border border-gray-100 shadow-sm animate-in fade-in zoom-in duration-200">
-//               <span className="w-3 h-3 rounded-full border border-gray-100 shadow-inner" style={{ backgroundColor: color.toLowerCase() }}></span>
-//               <span className="capitalize">{color}</span>
-//               <button type="button" onClick={() => removeColor(index)} className="text-gray-400 hover:text-red-500 transition-colors"><X size={14} /></button>
-//             </div>
-//           ))}
-//         </div>
-//       </div>
-//     </div>
-
-//     {/* Image Upload Area */}
-//     <div className="md:col-span-2 space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Upload Images</label>
-//       <div className="group relative border-2 border-dashed border-gray-200 rounded-3xl p-6 transition-all hover:border-indigo-400 hover:bg-indigo-50/30 text-center">
-//         <input
-//           type="file" multiple accept="image/*"
-//           onChange={(e) => {
-//             const selected = Array.from(e.target.files);
-//             if (images.length + selected.length > 5) return alert("Maximum 5 images allowed");
-//             setImages((prev) => [...prev, ...selected]);
-//           }}
-//           className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-//         />
-//         <div className="space-y-2">
-//           <div className="mx-auto w-10 h-10 bg-indigo-50 rounded-full flex items-center justify-center group-hover:scale-110 transition-transform">
-//             <Plus size={20} className="text-indigo-600" />
-//           </div>
-//           <p className="text-xs text-gray-500 font-medium">Click to upload or drag images here</p>
-//           <p className="text-[10px] text-gray-400">PNG, JPG up to 5MB (Max 5)</p>
-//         </div>
-//       </div>
-
-//       {/* Image Preview Grid */}
-//       {images.length > 0 && (
-//         <div className="grid grid-cols-4 sm:grid-cols-5 gap-3 mt-4">
-//           {images.map((img, index) => (
-//             <div key={index} className="relative group/img aspect-square">
-//               <img src={URL.createObjectURL(img)} className="w-full h-full object-cover rounded-2xl border-2 border-white shadow-md" alt="" />
-//               <button
-//                 type="button"
-//                 onClick={() => setImages(images.filter((_, i) => i !== index))}
-//                 className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow-lg opacity-0 group-hover/img:opacity-100 transition-opacity"
-//               >
-//                 <X size={12} strokeWidth={3} />
-//               </button>
-//             </div>
-//           ))}
-//         </div>
-//       )}
-//     </div>
-
-//     {/* Specifications & Description */}
-//     <div className="md:col-span-2 space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Specifications</label>
-//       <textarea
-//         name="specifications" rows="2" onChange={handleChange}
-//         placeholder="Material: Silk • Length: 6.5m"
-//         className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-2xl px-4 py-3 text-sm outline-none transition-all"
-//       />
-//     </div>
-
-//     <div className="md:col-span-2 space-y-1.5">
-//       <label className="text-[12px] font-bold text-gray-600 ml-1 uppercase tracking-tight">Full Description</label>
-//       <textarea
-//         name="description" rows="4" onChange={handleChange}
-//         className="w-full bg-gray-50/50 border border-gray-200 focus:border-indigo-500 focus:bg-white rounded-2xl px-4 py-3 text-sm outline-none transition-all"
-//       />
-//     </div>
-
-//     {/* Submit Button */}
-//     <div className="md:col-span-2 pt-4">
-//       <button
-//         type="submit"
-//         className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition-all shadow-xl shadow-indigo-200 active:scale-[0.98] flex items-center justify-center gap-2"
-//       >
-//         <span>Upload Product</span>
-//         <div className="w-5 h-5 bg-white/20 rounded-full flex items-center justify-center">
-//           <PackagePlus size={14} className="text-white" />
-//         </div>
-//       </button>
-//     </div>
-
-//   </form>
-// </div>
-//   );
-// };
-
-// export default AddProductForm;
-
-
-
-
-

@@ -3,6 +3,15 @@ import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import { uploadImage } from "./uploadController.js";
 
+// ---------- Performance helpers ----------
+// Product card এ যা লাগে শুধু সেটুকু — reviews, description, costPrice পাঠানো হবে না
+const CARD_FIELDS =
+  "title price oldprice inStock stock discount brand rating totalRatings totalSold category deliveryEnabled images colors status createdAt";
+
+// Public data browser এ ১ মিনিট cache, তারপর ৫ মিনিট পর্যন্ত পুরনোটা দেখিয়ে background এ নতুন আনবে
+const setPublicCache = (res, seconds = 60) =>
+  res.set("Cache-Control", `public, max-age=${seconds}, stale-while-revalidate=300`);
+
 // ---------- Category helpers ----------
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -30,6 +39,7 @@ export const getCategories = async (req, res) => {
   try {
     const statusMatch =
       req.query.all === "true" ? { $ne: "deleted" } : "published";
+    if (req.query.all !== "true") setPublicCache(res, 120);
 
     const rows = await Product.aggregate([
       { $match: { status: statusMatch, category: { $nin: [null, ""] } } },
@@ -57,13 +67,18 @@ export const getCategories = async (req, res) => {
 export const getProducts = async (req, res) => {
   try {
     // ১. কুয়েরি থেকে সার্চ ভ্যালু নিন
-    const { search, status, category, limit } = req.query;
+    const { search, status, category, limit, lite } = req.query;
+    // 🔒 Admin না হলে সবসময় হালকা data + শুধু published (costPrice, unpublished/deleted product বাইরে যাবে না)
+    const isAdmin = Boolean(req.admin);
+    const isLite = lite === "true" || !isAdmin;
 
     let filter = {};
   
 
     // ২. স্ট্যাটাস ফিল্টার (যদি থাকে)
-    if (status) {
+    if (!isAdmin) {
+      filter.status = "published";
+    } else if (status) {
       filter.status = status;
     }
    
@@ -76,16 +91,30 @@ export const getProducts = async (req, res) => {
     // ৩. টাইটেল সার্চ লজিক (শুধুমাত্র টাইটেল)
     if (search && search.trim() !== "") {
       filter.title = { 
-        $regex: search.trim(), 
+        $regex: escapeRegex(search.trim()), // special character দিলে crash করবে না
         $options: "i" // ছোট-বড় হাতের অক্ষর সব ধরবে
       };
     }
 
    
-const products = await Product.find(filter)
-  .populate('reviews.user', 'name email')
-  .sort("-createdAt")
-  .limit(Number(limit) > 0 ? Math.min(Number(limit), 200) : 0); // limit না দিলে সব আসবে
+    const max = Number(limit) > 0 ? Math.min(Number(limit), 200) : 0; // limit না দিলে সব আসবে
+
+    // ⚡ lite=true: শুধু card এর field, reviews/populate ছাড়া, lean() → অনেক দ্রুত ও ছোট response
+    if (isLite) {
+      const products = await Product.find(filter)
+        .select(CARD_FIELDS)
+        .sort("-createdAt")
+        .limit(max)
+        .lean();
+      setPublicCache(res);
+      return res.status(200).json(products);
+    }
+
+    // admin panel আগের মতোই পুরো data পাবে
+    const products = await Product.find(filter)
+      .populate('reviews.user', 'name email')
+      .sort("-createdAt")
+      .limit(max);
 
 
  
@@ -282,10 +311,13 @@ export const getTrendingProducts = async (req, res) => {
   try {
     // trending products যারা কমপক্ষে 10 বিক্রি হয়েছে
     const products = await Product
-      .find({ totalSold: { $gte: 10 } })  // ✅ এখানে filter
+      .find({ totalSold: { $gte: 10 }, status: "published" })  // unpublished/deleted বাদ
+      .select(CARD_FIELDS)
       .sort({ totalSold: -1 })           // সর্বোচ্চ বিক্রি আগে
-      .limit(10);                          // সর্বোচ্চ 10টি প্রোডাক্ট
+      .limit(10)                          // সর্বোচ্চ 10টি প্রোডাক্ট
+      .lean();
 
+    setPublicCache(res);
     res.json(products);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -303,6 +335,31 @@ export const getProductById = async (req, res) => {
 
     res.json(product);
 
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// ⚡ GET /api/products/:id  (Public — product details page)
+// আগে website পুরো product list এনে তার থেকে একটা খুঁজত, এখন সরাসরি একটা product আসে
+export const getPublicProductById = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+
+    const product = await Product.findOne({ _id: id, status: "published" })
+      .select("-costPrice -totalStockRequests -stockRequestStatus")
+      .populate("reviews.user", "name") // public এ শুধু নাম, email না
+      .lean();
+
+    if (!product) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+
+    setPublicCache(res);
+    res.json(product);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

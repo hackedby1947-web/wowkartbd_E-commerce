@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { MessageCircle, Phone, ChevronRight, X } from "lucide-react";
+import { trackContact } from "../utils/metaPixel";
 
 const BRAND = "WowkartBD";
 
@@ -95,7 +96,7 @@ export default function FloatingChat() {
             <div className="bg-white rounded-xl shadow-sm mx-3 -mt-4 mb-3 divide-y divide-[#F3E6DA] overflow-hidden">
               <Row
                 href={`tel:${PHONE_LINK}`}
-                onClick={close}
+                onClick={() => { trackContact("Call"); close(); }}
                 tint="bg-orange-50 text-[#F26A1B]"
                 icon={<Phone size={19} />}
                 title="Call Us"
@@ -105,7 +106,7 @@ export default function FloatingChat() {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={close}
+                onClick={() => { trackContact("WhatsApp"); close(); }}
                 tint="bg-green-50 text-[#25D366]"
                 icon={<WhatsAppIcon size={21} />}
                 title="WhatsApp"
@@ -115,7 +116,7 @@ export default function FloatingChat() {
                 href={MESSENGER_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                onClick={close}
+                onClick={() => { trackContact("Messenger"); close(); }}
                 tint="bg-blue-50 text-[#0A7CFF]"
                 icon={<MessengerIcon size={21} />}
                 title="Messenger"
@@ -123,6 +124,7 @@ export default function FloatingChat() {
               />
               <Row
                 to="/profile/live-chat"
+                onClick={() => trackContact("Live Chat")}
                 tint="bg-slate-100 text-[#022043]"
                 icon={<MessageCircle size={19} />}
                 title="Live Chat"

@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Star, CheckCircle2, X, ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import api from "../api";
+import { fetchProductById } from "../utils/productQueries";
 export default function ProductReviews() {
   const { id } = useParams();
 
@@ -16,12 +16,10 @@ export default function ProductReviews() {
   const reviewsPerPage = 5;
   const navigate = useNavigate();
   useEffect(() => {
-    api.get("/api/products")
-      .then(res => {
-        const product = res.data.find(p => p._id === id);
-        if (product) {
-          setReviews(product.reviews || []);
-        }
+    // ⚡ পুরো list না এনে শুধু এই product
+    fetchProductById(id)
+      .then((product) => {
+        if (product) setReviews(product.reviews || []);
       })
       .catch(err => console.error(err));
   }, [id]);

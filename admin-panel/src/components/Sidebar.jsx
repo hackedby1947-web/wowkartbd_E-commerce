@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { io } from "socket.io-client";
+import { createAdminSocket } from "../socket/socket";
 import { useNavigate , useLocation } from "react-router-dom";
 
 
@@ -46,7 +46,7 @@ useEffect(() => {
 
   
 
-  socketRef.current = io(import.meta.env.VITE_API_URL);
+  socketRef.current = createAdminSocket();
 
   socketRef.current.on("new-order", () => {
     fetchPendingOrders();

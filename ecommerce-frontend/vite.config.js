@@ -103,5 +103,7 @@ export default defineConfig({
     },
   },
 
-  server: { port: 5173, open: true },
+  server: { port: 5173, open: true,
+    allowedHosts: ['manicure-enjoyment-crop.ngrok-free.dev'],
+   },
 });

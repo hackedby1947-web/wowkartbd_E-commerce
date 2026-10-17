@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { preloadProductPage } from "./utils/productQueries";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthProvider";
 import CartProvider from './context/CartContext';
@@ -62,6 +63,14 @@ function PageLoader() {
 
 function TrackerWrapper() {
   useVisitorTracker();
+
+  // ⚡ Home লোড হওয়ার পর browser ফাঁকা থাকলে Product page এর code আগেই নামিয়ে রাখে
+  // → product এ click করলে আর spinner/delay আসে না
+  useEffect(() => {
+    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
+    idle(() => preloadProductPage());
+  }, []);
+
   return null;
 }
 

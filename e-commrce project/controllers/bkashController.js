@@ -123,7 +123,7 @@ export const bkashCallback = async (req, res) => {
     );
 
     if (global.io) {
-      global.io.emit("order-updated", updatedOrder);
+      global.io.to("admins").emit("order-updated", updatedOrder);
     }
 
     return res.redirect(`${config.frontendURL}/order-success/${orderId}`);

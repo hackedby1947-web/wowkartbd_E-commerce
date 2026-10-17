@@ -11,7 +11,7 @@ export default function CategoryProducts({ category, limit, compact = false }) {
     queryKey: ["products-by-category", category, limit || "all"],
     queryFn: async () => {
       const res = await api.get("/api/products", {
-        params: { status: "published", category, ...(limit ? { limit } : {}) },
+        params: { status: "published", category, lite: true, ...(limit ? { limit } : {}) },
       });
       return Array.isArray(res.data) ? res.data : res.data?.products || [];
     },
