@@ -11,7 +11,10 @@ const verifyAdmin = async (token) => {
   if (!token) return null;
   try {
     const decoded = jwt.verify(token, adminSecret());
-    return await Admin.findById(decoded.id).select("-password");
+    const admin = await Admin.findById(decoded.id).select("-password");
+    // password বদলানোর আগের token হলে বাতিল
+    if (admin?.passwordChangedAt && decoded.iat * 1000 < admin.passwordChangedAt.getTime()) return null;
+    return admin;
   } catch {
     return null;
   }

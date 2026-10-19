@@ -1,7 +1,8 @@
 import express from "express"
 import { requestStock, getStockRequests } from "../controllers/stockRequestController.js";
 import { getProducts, getCategories, getDeliveryFlags, createProduct, updateProduct, updateProductStock, getTrendingProducts, 
-  updateProductStatus, getProductById, getPublicProductById, addProductReview, getMyReviews } from "../controllers/productController.js"
+  updateProductStatus, getProductById, getPublicProductById, addProductReview, getMyReviews,
+  getProductReviewsAdmin, addReviewByAdmin, deleteReviewByAdmin, uploadProductImages, getLowStockProducts } from "../controllers/productController.js"
 import upload from "../middleware/upload.js";
 import protect from "../middleware/authMiddleware.js";
 import { protectAdmin, optionalAdmin } from "../middleware/adminMidleware.js";
@@ -64,6 +65,21 @@ router.post(
 );
 
 router.get("/my-reviews", protect, getMyReviews);
+
+// 📦 Admin: stock কম এমন product
+router.get("/low-stock", protectAdmin, getLowStockProducts);
+// 🖼️ Admin: Edit form এ নতুন ছবি upload
+router.post("/upload-images", protectAdmin, (req, res, next) => upload.array("images", 5)(req, res, next), uploadProductImages);
+
+// ⭐ Admin: review দেখা / যোগ করা (আসল customer এর মতামত) / মুছে ফেলা
+router.get("/:id/admin-reviews", protectAdmin, getProductReviewsAdmin);
+router.post(
+  "/:id/admin-reviews",
+  protectAdmin,
+  (req, res, next) => upload.array("images", 3)(req, res, next),
+  addReviewByAdmin
+);
+router.delete("/:id/admin-reviews/:reviewId", protectAdmin, deleteReviewByAdmin);
 
 // ⚡ Public: একটা product (product details page এর জন্য)
 // ⚠️ এটা অবশ্যই সব GET route এর শেষে থাকবে, না হলে /trending, /categories ইত্যাদিকে id ভেবে নেবে

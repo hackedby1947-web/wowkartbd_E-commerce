@@ -33,6 +33,31 @@ export default function MetaTrackingInfo({ order }) {
             </span>
           ))}
         </div>
+
+        {/* 🎟️ Coupon */}
+        {order.coupon?.code && (
+          <p className="mt-3 text-xs text-slate-600">
+            Coupon: <span className="font-bold text-emerald-700">{order.coupon.code}</span> · ছাড় ৳{order.discount || order.coupon.discount}
+            {order.coupon.released && <span className="text-slate-400"> (cancel/return এ ফেরত)</span>}
+          </p>
+        )}
+
+        {/* 📱 SMS */}
+        {order.smsLog?.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {order.smsLog.map((l, i) => (
+              <span
+                key={i}
+                title={l.error || fmt(l.at)}
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${
+                  l.ok ? "bg-sky-50 border-sky-100 text-sky-700" : "bg-red-50 border-red-100 text-red-600"
+                }`}
+              >
+                SMS {l.ok ? "✓" : "✕"} {{ placed: "অর্ডার পেয়েছি", confirmed: "কনফার্ম", delivered: "ডেলিভারি" }[l.event] || l.event}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="bg-white p-4 rounded-2xl border border-slate-100">

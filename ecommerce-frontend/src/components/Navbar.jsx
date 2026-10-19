@@ -1,5 +1,6 @@
 import { useCart } from "../context/CartContext";
-import { ShoppingCart, ShoppingBag, User, Search, Menu, X, Phone } from "lucide-react";
+import { ShoppingCart, ShoppingBag, User, Search, Menu, X, Phone, Heart } from "lucide-react";
+import { useWishlist } from "../context/WishlistContext";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 import { useState } from "react";
@@ -28,6 +29,8 @@ const MENU_LINKS = [
   { to: "/", label: "Home" },
   { to: "/trendingproducts", label: "Products" },
   { to: "/categories", label: "All Categories" },
+  { to: "/track-order", label: "Track Order" },
+  { to: "/wishlist", label: "Wishlist ❤️" },
   { to: "/contact", label: "Contact" },
 ];
 
@@ -35,6 +38,7 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const { cartItems } = useCart();
+  const { count: wishCount } = useWishlist();
   const { data: categories = [] } = useCategories();
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -103,6 +107,15 @@ export default function Navbar() {
                   </div>
                 </button>
 
+                <Link to="/wishlist" aria-label="Wishlist দেখুন" className="relative w-12 h-12 rounded-full bg-[#FBF4EC] flex items-center justify-center text-[#2A2622]">
+                  <Heart size={22} strokeWidth={1.6} />
+                  {wishCount > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-red-500 text-[11px] font-bold text-white flex items-center justify-center">
+                      {wishCount}
+                    </span>
+                  )}
+                </Link>
+
                 <Link to="/cart" aria-label="কার্ট দেখুন" className="flex items-center gap-3">
                   <span className="relative w-12 h-12 rounded-full bg-[#FBF4EC] flex items-center justify-center text-[#2A2622]">
                     <ShoppingBag size={22} strokeWidth={1.6} />
@@ -133,6 +146,9 @@ export default function Navbar() {
                 </li>
               ))}
               <li>
+                <Link to="/track-order" className="hover:text-[#F26A1B] transition-colors">Track Order</Link>
+              </li>
+              <li>
                 <Link to="/refund-policy" className="hover:text-[#F26A1B] transition-colors">Return &amp; Refund policy</Link>
               </li>
             </ul>
@@ -162,6 +178,19 @@ export default function Navbar() {
               >
                 {searchOpen ? <X size={22} /> : <Search size={22} />}
               </button>
+
+              <Link
+                to="/wishlist"
+                aria-label="Wishlist দেখুন"
+                className="relative w-10 h-10 rounded-full border border-[#F3E6DA] bg-white flex items-center justify-center text-[#8A8178]"
+              >
+                <Heart size={18} />
+                {wishCount > 0 && (
+                  <span className="absolute -top-1 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center">
+                    {wishCount}
+                  </span>
+                )}
+              </Link>
 
               <Link
                 to="/cart"

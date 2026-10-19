@@ -5,7 +5,9 @@ import { createAdminSocket } from "../../socket/socket";
 import { MoreVerticalIcon, Truck, Calendar, MapPin, Hash, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../../api";
+import CustomerRiskBadge from "./CustomerRiskBadge";
 import MetaTrackingInfo from "./MetaTrackingInfo";
+import { printInvoices } from "../../utils/printInvoice";
 
 const AllOrders = ({ searchTerm,  }) => {
   const [openMenu, setOpenMenu] = useState(null);
@@ -407,6 +409,8 @@ const sendToSteadfast = async (orderId) => {
           <div className="flex flex-col">
             <span className="text-sm font-bold text-slate-700">{order.deliveryInfo?.fullName}</span>
             <span className="text-xs text-slate-500">{order.deliveryInfo?.phoneNumber}</span>
+            {/* 🚩 এই নম্বরের আগের order এর হিসাব (fake order চেনার জন্য) */}
+            <CustomerRiskBadge phone={order.deliveryInfo?.phoneNumber} />
           </div>
         </td>
 
@@ -682,6 +686,15 @@ const sendToSteadfast = async (orderId) => {
                   ))}
                 </div>
               </div>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => printInvoices(order)}
+                className="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900"
+              >
+                🧾 Invoice Print
+              </button>
             </div>
             <MetaTrackingInfo order={order} />
           </div>

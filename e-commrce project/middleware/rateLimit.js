@@ -26,3 +26,15 @@ export const messageLimiter = make(1, 30, "খুব দ্রুত message প
 
 // Review / stock request: ১ ঘণ্টায় ২০টা
 export const reviewLimiter = make(60, 20, "অনেকবার চেষ্টা করা হয়েছে, পরে আবার চেষ্টা করুন");
+
+// Order tracking: ১৫ মিনিটে ২০ বার (অন্যের order অনুমান করা আটকাতে)
+export const trackLimiter = make(15, 20, "অনেকবার চেষ্টা করা হয়েছে, ১৫ মিনিট পর আবার চেষ্টা করুন");
+
+// Coupon যাচাই: ১০ মিনিটে ১৫ বার
+export const couponLimiter = make(10, 15, "অনেকবার coupon চেষ্টা করা হয়েছে, কিছুক্ষণ পর আবার চেষ্টা করুন");
+
+// Abandoned cart save: ১০ মিনিটে ৩০ বার
+export const abandonedLimiter = make(10, 30, "Too many requests");
+
+// Password reset: ১৫ মিনিটে ১০ বার
+export const otpLimiter = make(15, 10, "অনেকবার চেষ্টা করা হয়েছে, ১৫ মিনিট পর আবার চেষ্টা করুন");

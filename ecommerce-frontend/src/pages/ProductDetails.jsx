@@ -5,7 +5,6 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import {
   ShoppingCart,
   Heart,
-  Share2,
   Star,
   Minus,
   Plus,
@@ -27,18 +26,22 @@ import {
 import { Swiper, SwiperSlide } from "swiper/react";
 import "swiper/css";
 import RelatedProducts from "../components/relatedProducts/RelatedProducts";
+import ShareButton from "../components/ShareButton";
+import useSeo from "../hooks/useSeo";
+import { useWishlist } from "../context/WishlistContext";
 
 export default function ProductDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { addToCart } = useCart();
+  const wish = useWishlist();
 
   const [quantity, setQuantity] = useState(1);
-  const [wishlist, setWishlist] = useState(false);
   const [clicked, setClicked] = useState(false);
   const [hasRelated, setHasRelated] = useState(null);
   const [selectedImage, setSelectedImage] = useState(null);
   const [selectedColor, setSelectedColor] = useState("");
+  const [selectedVariantId, setSelectedVariantId] = useState(null);
 
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -73,12 +76,57 @@ export default function ProductDetails() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedImage(product.images?.[0]);
       setSelectedColor(product.colors?.[0]);
+      // প্রথম যে size/variant stock এ আছে সেটা বাছাই
+      const firstVariant = product.variants?.find((v) => v.stock > 0) || product.variants?.[0];
+      setSelectedVariantId(firstVariant?._id || null);
       setQuantity(1);
       setClicked(false);
       setHasRelated(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?._id]);
+
+  // 🎛️ বাছাই করা variant অনুযায়ী দাম/stock (variant না থাকলে product এর)
+  const variants = product?.variants || [];
+  const variant = variants.find((v) => String(v._id) === String(selectedVariantId)) || null;
+  const view = {
+    price: variant ? variant.price : product?.price,
+    oldprice: variant ? variant.oldprice : product?.oldprice,
+    stock: variant ? variant.stock : product?.stock,
+    inStock: variant ? variant.stock > 0 : Boolean(product?.inStock),
+  };
+
+  // 🔍 Google: product এর নাম, বিবরণ, দাম, rating
+  useSeo({
+    title: product?.title,
+    description: product?.description || (product ? `${product.title} — মাত্র ৳${product.price}। সারা বাংলাদেশে ক্যাশ অন ডেলিভারি।` : undefined),
+    image: product?.images?.[0],
+    path: `/product/${id}`,
+    jsonLd: product
+      ? {
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: product.title,
+          image: (product.images || []).slice(0, 5),
+          description: String(product.description || product.title).slice(0, 500),
+          sku: String(product._id),
+          brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
+          category: product.category,
+          offers: {
+            "@type": "AggregateOffer",
+            priceCurrency: "BDT",
+            lowPrice: variants.length ? Math.min(...variants.map((v) => v.price)) : product.price,
+            highPrice: variants.length ? Math.max(...variants.map((v) => v.price)) : product.price,
+            offerCount: variants.length || 1,
+            availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+            url: `${window.location.origin}/product/${product._id}`,
+          },
+          ...(product.totalRatings > 0
+            ? { aggregateRating: { "@type": "AggregateRating", ratingValue: Number(product.rating || 0).toFixed(1), reviewCount: product.totalRatings } }
+            : {}),
+        }
+      : undefined,
+  });
 
   // Meta Pixel: ViewContent (প্রতিটি প্রোডাক্টের জন্য একবার)
   useEffect(() => {
@@ -156,14 +204,31 @@ export default function ProductDetails() {
   }
 
   const images = product.images?.length ? product.images : [];
+  const reviews = product.reviews || [];
+  const rawSpecs = product.specifications || [];
+  const specList = (Array.isArray(rawSpecs) ? rawSpecs : [rawSpecs])
+    // নতুন লাইন, • অথবা কমা দিয়ে আলাদা (কিন্তু "1,000 mAh" এর কমা না)
+    .flatMap((x) => String(x).split(/\r?\n|•|,\s+|,(?=\D)/))
+    .map((x) => x.trim().replace(/^-\s*/, ""))
+    .filter(Boolean);
+
+  // Cart/Checkout এ যাবে বাছাই করা variant এর দাম
+  const variantFields = variant
+    ? { price: variant.price, oldprice: variant.oldprice, stock: variant.stock, selectedVariant: { _id: variant._id, label: variant.label } }
+    : {};
 
   const handleAddToCart = () => {
-    if (!product.inStock) {
+    if (variants.length && !variant) {
+      toast.error(`${product.variantLabel || "Size"} বাছাই করুন`);
+      return;
+    }
+    if (!view.inStock) {
       toast.error("এই product টি এখন Stock এ নেই");
       return;
     }
     addToCart({
       ...toCartItem(product),
+      ...variantFields,
       quantity,
       selectedColor,
       selectedImage,
@@ -187,6 +252,7 @@ export default function ProductDetails() {
       state: {
         productDetails: {
           ...toCartItem(product),
+          ...variantFields,
           quantity,
           selectedColor: colorToUse,
           selectedImage: imageToUse,
@@ -195,19 +261,19 @@ export default function ProductDetails() {
     });
   };
 
-  const discount = product?.oldprice
-    ? Math.round(((product.oldprice - product.price) / product.oldprice) * 100)
+  const discount = view.oldprice > view.price
+    ? Math.round(((view.oldprice - view.price) / view.oldprice) * 100)
     : 0;
 
   return (
     <div className="min-h-screen bg-[#FBF4EC] pb-20 md:pb-10">
-      <div className="max-w-7xl mx-auto px-0 md:px-6 lg:px-8 py-0 md:py-10">
-        <div className="bg-white md:rounded-3xl shadow-sm overflow-hidden border border-[#F3E6DA]">
+      <div className="max-w-7xl mx-auto px-0 md:px-6 lg:px-8 py-0 md:py-6">
+        <div className="bg-white md:rounded-3xl shadow-sm overflow-hidden md:border border-[#F3E6DA]">
           <div className="grid grid-cols-1 md:grid-cols-2">
             {/* Left - Images */}
-            <div className="p-0 md:p-8 bg-white">
-              <div className="sticky top-10">
-                <div className="aspect-square md:aspect-auto md:h-140 rounded-0 md:rounded-2xl overflow-hidden bg-[#FBF4EC] group relative">
+            <div className="p-0 md:p-6 bg-white">
+              <div className="md:sticky md:top-6">
+                <div className="aspect-square rounded-0 md:rounded-2xl overflow-hidden bg-[#FBF4EC] group relative">
                   <Swiper
                     onSwiper={(swiper) => (swiperRef.current = swiper)}
                     onSlideChange={(swiper) => {
@@ -245,7 +311,7 @@ export default function ProductDetails() {
                 </div>
 
                 {/* Thumbnails */}
-                <div className="flex gap-2 mt-2 md:mt-6 px-3 md:px-0 overflow-x-auto md:pb-2 no-scrollbar">
+                <div className="flex gap-2 mt-2 md:mt-3 px-3 md:px-0 overflow-x-auto no-scrollbar">
                   {images.map((img, i) => (
                     <button
                       key={i}
@@ -269,12 +335,12 @@ export default function ProductDetails() {
             </div>
 
             {/* Right - Product Info */}
-            <div className="p-4 md:p-12 md:border-l border-[#F3E6DA]">
-              <div className="flex flex-col gap-1 md:gap-2 md:mb-6">
+            <div className="px-4 pt-3 pb-4 md:p-8 md:border-l border-[#F3E6DA]">
+              <div className="flex flex-col gap-1.5 mb-3 md:mb-4">
                 <h1
                   className={`font-extrabold text-[#022043] leading-tight transition-all duration-300 ${
                     product.title.split(" ").length > 3
-                      ? "text-sm md:text-2xl"
+                      ? "text-base md:text-2xl"
                       : "text-lg md:text-2xl"
                   }`}
                 >
@@ -300,38 +366,38 @@ export default function ProductDetails() {
 
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => setWishlist(!wishlist)}
+                      onClick={() => wish.toggle(product)}
                       aria-label="উইশলিস্টে যোগ করুন"
                       className="p-2 rounded-full bg-[#FBF4EC]"
                     >
                       <Heart
                         size={18}
                         className={
-                          wishlist
+                          wish.has(product._id)
                             ? "text-red-500 fill-red-500"
                             : "text-gray-400"
                         }
                       />
                     </button>
-                    <button
-                      aria-label="শেয়ার করুন"
-                      className="p-2 rounded-full bg-[#FBF4EC]"
-                    >
-                      <Share2 size={18} className="text-gray-400" />
-                    </button>
+                    <ShareButton
+                      title={product.title}
+                      price={view.price}
+                      path={`/product/${product._id}`}
+                      productId={product._id}
+                    />
                   </div>
                 </div>
               </div>
 
               {/* Price */}
-              <div className="mb-4 md:mb-8">
-                <div className="flex items-center gap-3 mb-0.5">
+              <div className="mb-4 md:mb-5 pb-4 md:pb-5 border-b border-[#F3E6DA]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-1">
                   <span className="text-2xl md:text-4xl font-black text-[#FC6701]">
-                    ৳{product.price}
+                    ৳{view.price}
                   </span>
-                  {product.oldprice && (
+                  {view.oldprice > view.price && (
                     <span className="text-base md:text-xl text-gray-400 line-through">
-                      ৳{product.oldprice}
+                      ৳{view.oldprice}
                     </span>
                   )}
                   {discount > 0 && (
@@ -342,17 +408,60 @@ export default function ProductDetails() {
                 </div>
                 <p
                   className={`text-[11px] font-bold ${
-                    product.inStock ? "text-green-600" : "text-red-500"
+                    view.inStock ? "text-green-600" : "text-red-500"
                   }`}
                 >
-                  {product.inStock ? "✓ In Stock" : "✕ Out of Stock"}
+                  {view.inStock ? "✓ In Stock" : "✕ Out of Stock"}
                 </p>
               </div>
 
-              {/* Colors */}
-              <div className="mb-5 md:mb-8">
-                <h3 className="text-[10px] font-bold text-[#022043] uppercase tracking-widest mb-2 md:mb-4">
-                  Select Color
+              {/* 🎛️ Size / variant — আলাদা দাম ও stock */}
+              {variants.length > 0 && (
+                <div className="mb-4 md:mb-5">
+                  <h3 className="text-xs font-bold text-[#022043] mb-2">
+                    {product.variantLabel || "Size"}:{" "}
+                    <span className="font-semibold text-gray-500">{variant?.label || "বাছাই করুন"}</span>
+                  </h3>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={product.variantLabel || "Size"}>
+                    {variants.map((v) => {
+                      const active = String(v._id) === String(selectedVariantId);
+                      const out = v.stock <= 0;
+                      return (
+                        <button
+                          key={v._id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={out}
+                          onClick={() => {
+                            setSelectedVariantId(v._id);
+                            setQuantity(1);
+                          }}
+                          className={`relative px-3.5 py-1.5 md:px-4 md:py-2 rounded-lg md:rounded-xl border-2 text-left transition-all ${
+                            active
+                              ? "border-[#FC6701] bg-[#FC6701]/5"
+                              : out
+                              ? "border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed line-through"
+                              : "border-gray-100 bg-white hover:border-[#FC6701]/40"
+                          }`}
+                        >
+                          <span className={`block text-xs font-bold ${active ? "text-[#FC6701]" : out ? "" : "text-gray-700"}`}>{v.label}</span>
+                          <span className={`block text-[11px] ${out ? "" : "text-gray-500"}`}>{out ? "Stock নেই" : `৳${v.price}`}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {variant && variant.stock > 0 && variant.stock <= 5 && (
+                    <p className="text-[11px] font-semibold text-red-500 mt-2">মাত্র {variant.stock}টি বাকি!</p>
+                  )}
+                </div>
+              )}
+
+              {/* Colors — রঙ না থাকলে পুরো অংশই দেখাবে না */}
+              {product.colors?.length > 0 && (
+              <div className="mb-4 md:mb-5">
+                <h3 className="text-xs font-bold text-[#022043] mb-2">
+                  রঙ: <span className="font-semibold text-gray-500">{selectedColor}</span>
                 </h3>
                 <div className="flex flex-wrap gap-2">
                   {product.colors?.map((color) => (
@@ -371,9 +480,10 @@ export default function ProductDetails() {
                   ))}
                 </div>
               </div>
+              )}
 
               {/* Desktop Actions */}
-              <div className="hidden md:block mb-8 space-y-5">
+              <div className="hidden md:block mb-5 space-y-4">
                 <div className="flex items-center gap-4">
                   <span className="text-sm font-bold text-gray-500 uppercase tracking-wider">
                     Quantity:
@@ -391,7 +501,7 @@ export default function ProductDetails() {
                     </span>
                     <button
                       onClick={() =>
-                        setQuantity((q) => Math.min(product.stock || 10, q + 1))
+                        setQuantity((q) => Math.min(view.stock || 10, q + 1))
                       }
                       aria-label="Increase quantity"
                       className="p-2 hover:bg-white rounded-lg transition-all"
@@ -405,7 +515,7 @@ export default function ProductDetails() {
                   {/* Add to Cart */}
                   <button
                     onClick={handleAddToCart}
-                    disabled={!product.inStock}
+                    disabled={!view.inStock}
                     className="disabled:opacity-40 disabled:cursor-not-allowed flex-1 h-14 bg-white border-2 border-[#FC6701] text-[#FC6701] rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-[#FC6701]/5 transition-all active:scale-95"
                   >
                     <ShoppingCart size={20} /> Add to Cart
@@ -413,17 +523,17 @@ export default function ProductDetails() {
 
                   {/* Order Now / Request Stock */}
                   <button
-                    onClick={product.inStock ? handleOrderNow : handleRequestStock}
-                    disabled={!product.inStock && clicked}
+                    onClick={view.inStock ? handleOrderNow : handleRequestStock}
+                    disabled={!view.inStock && clicked}
                     className={`flex-1 h-14 rounded-2xl font-bold shadow-lg transition-all active:scale-95 flex items-center justify-center gap-2 ${
-                      product.inStock
+                      view.inStock
                         ? "bg-[#FC6701] text-white hover:bg-[#e05a00] shadow-[#FC6701]/20"
                         : clicked
                         ? "bg-gray-400 text-white cursor-not-allowed shadow-none"
                         : "bg-red-500 text-white shadow-red-100 hover:bg-red-600"
                     }`}
                   >
-                    {product.inStock
+                    {view.inStock
                       ? "Order Now"
                       : clicked
                       ? "Requested"
@@ -433,7 +543,7 @@ export default function ProductDetails() {
               </div>
 
               {/* Features */}
-              <div className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-[#F3E6DA]">
+              <div className="grid grid-cols-2 gap-3 pt-4 border-t border-[#F3E6DA]">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-green-50 rounded-lg text-green-600">
                     <Truck size={16} />
@@ -455,103 +565,132 @@ export default function ProductDetails() {
           </div>
         </div>
 
-        {/* Description → Specifications → Reviews */}
-        <div className="mt-10 px-4 md:px-0 space-y-8">
-          {/* Description */}
-          <div className="bg-white p-6 md:p-10 rounded-3xl border border-[#F3E6DA]">
-            <h2 className="text-xl md:text-2xl font-bold text-[#022043] mb-5">
-              Product Description
-            </h2>
-            {isPlaceholderData ? (
-              <div className="space-y-2 animate-pulse">
-                <div className="h-3 bg-[#F3E6DA] rounded w-full" />
-                <div className="h-3 bg-[#F3E6DA] rounded w-5/6" />
-                <div className="h-3 bg-[#F3E6DA] rounded w-2/3" />
-              </div>
-            ) : (
-              <p className="text-gray-600 leading-relaxed whitespace-pre-line">
-                {product.description}
-              </p>
-            )}
-          </div>
+        {/* Details → Reviews */}
+        <div className="mt-3 md:mt-5 px-3 md:px-0 space-y-3 md:space-y-4">
+          {/* Description + Specifications একটা card এ (আলাদা card এ অনেক ফাঁকা জায়গা হচ্ছিল) */}
+          {(isPlaceholderData || product.description || specList.length > 0) && (
+            <div className="bg-white p-4 md:p-7 rounded-2xl md:rounded-3xl border border-[#F3E6DA]">
+              <h2 className="text-base md:text-xl font-bold text-[#022043] mb-3">
+                Product Details
+              </h2>
+              {isPlaceholderData ? (
+                <div className="space-y-2 animate-pulse">
+                  <div className="h-3 bg-[#F3E6DA] rounded w-full" />
+                  <div className="h-3 bg-[#F3E6DA] rounded w-5/6" />
+                  <div className="h-3 bg-[#F3E6DA] rounded w-2/3" />
+                </div>
+              ) : (
+                <>
+                  {product.description && (
+                    <p className="text-sm md:text-[15px] text-gray-600 leading-relaxed whitespace-pre-line">
+                      {product.description}
+                    </p>
+                  )}
 
-          {/* Specifications */}
-          <div className="bg-white p-6 md:p-10 rounded-3xl border border-[#F3E6DA]">
-            <h2 className="text-xl md:text-2xl font-bold text-[#022043] mb-6">
-              Product Specifications
-            </h2>
-            <ul className="space-y-3">
-              {product.specifications
-                ?.toString()
-                .split(/\r?\n|•|-/)
-                .map((spec, i) => {
-                  const trimmedSpec = spec.trim();
-                  return trimmedSpec ? (
-                    <li
-                      key={i}
-                      className="flex items-start gap-3 text-sm text-gray-700"
-                    >
-                      <div className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#FC6701] shrink-0" />
-                      <span className="leading-relaxed">{trimmedSpec}</span>
-                    </li>
-                  ) : null;
-                })}
-            </ul>
-          </div>
+                  {specList.length > 0 && (
+                    <div className={product.description ? "mt-4 pt-4 border-t border-[#F3E6DA]" : ""}>
+                      <h3 className="text-sm font-bold text-[#022043] mb-2">Specifications</h3>
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+                        {specList.map((spec, i) => (
+                          <li key={i} className="flex items-start gap-2 text-sm text-gray-700">
+                            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#FC6701] shrink-0" />
+                            <span className="leading-relaxed">{spec}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           {/* Reviews */}
-          <div className="bg-white p-6 md:p-10 rounded-3xl border border-[#F3E6DA]">
-            <div className="flex justify-between items-center mb-8">
-              <h2 className="text-xl md:text-2xl font-bold text-[#022043]">
-                Customer Reviews
-              </h2>
-              <button
-                onClick={() => navigate(`/product/${product._id}/reviews`)}
-                className="flex items-center gap-2 text-[#FC6701] font-bold text-sm hover:underline"
-              >
-                See All ({product.reviews?.length || 0}){" "}
-                <ArrowRight size={16} />
-              </button>
+          <div className="bg-white p-4 md:p-7 rounded-2xl md:rounded-3xl border border-[#F3E6DA]">
+            <div className="flex justify-between items-center mb-3 md:mb-4">
+              <div>
+                <h2 className="text-base md:text-xl font-bold text-[#022043]">
+                  Customer Reviews
+                </h2>
+                {reviews.length > 0 && (
+                  <p className="text-xs text-gray-500 mt-0.5 flex items-center gap-1">
+                    <Star size={12} className="text-yellow-500 fill-yellow-500" />
+                    <span className="font-bold text-gray-700">{Number(product.rating || 0).toFixed(1)}</span>
+                    <span>· {reviews.length} টি review</span>
+                  </p>
+                )}
+              </div>
+              {reviews.length > 0 && (
+                <button
+                  onClick={() => navigate(`/product/${product._id}/reviews`)}
+                  className="flex items-center gap-1 text-[#FC6701] font-bold text-sm hover:underline"
+                >
+                  See All ({reviews.length}) <ArrowRight size={16} />
+                </button>
+              )}
             </div>
 
-            <div className="space-y-6">
-              {product.reviews?.slice(0, 4).map((review, i) => {
-                const reviewerName = review.user?.name || "Verified Buyer";
-                return (
-                  <div
-                    key={i}
-                    className="pb-4 border-b border-gray-50 last:border-0"
-                  >
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-full bg-[#FC6701]/10 flex items-center justify-center font-bold text-[#FC6701] uppercase">
-                        {reviewerName[0]}
+            {reviews.length === 0 ? (
+              <p className="text-sm text-gray-500">এখনো কোনো review নেই।</p>
+            ) : (
+              <div className="divide-y divide-[#F3E6DA]">
+                {reviews.slice(0, 4).map((review, i) => {
+                  // আগে নাম না পেলে সবসময় "Verified Buyer" দেখাত
+                  const reviewerName = review.user?.name || review.name || "Customer";
+                  return (
+                    <div key={review._id || i} className="py-3 first:pt-0 last:pb-0">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-[#FC6701]/10 flex items-center justify-center font-bold text-sm text-[#FC6701] uppercase shrink-0">
+                          {reviewerName[0]}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-bold text-gray-900 text-sm">{reviewerName}</h4>
+                            {review.verifiedPurchase && (
+                              <span className="text-[10px] font-semibold text-green-700 bg-green-50 px-1.5 py-0.5 rounded flex items-center gap-0.5">
+                                <ShieldCheck size={11} /> Verified purchase
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="flex text-yellow-400">
+                              {[...Array(5)].map((_, idx) => (
+                                <Star
+                                  key={idx}
+                                  size={12}
+                                  fill={idx < (review.rating || 0) ? "currentColor" : "none"}
+                                />
+                              ))}
+                            </div>
+                            {review.createdAt && (
+                              <span className="text-[11px] text-gray-400">
+                                {new Date(review.createdAt).toLocaleDateString("en-GB")}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      <div>
-                        <h4 className="font-bold text-gray-900 text-sm">
-                          {reviewerName}
-                        </h4>
-                        <div className="flex text-yellow-400">
-                          {[...Array(5)].map((_, idx) => (
-                            <Star
-                              key={idx}
-                              size={12}
-                              fill={
-                                idx < (review.rating || 5)
-                                  ? "currentColor"
-                                  : "none"
-                              }
+                      <p className="text-gray-700 text-sm mt-1.5 pl-12 leading-relaxed">
+                        {review.comment}
+                      </p>
+                      {review.images?.length > 0 && (
+                        <div className="flex gap-2 mt-2 pl-12">
+                          {review.images.slice(0, 3).map((img, k) => (
+                            <img
+                              key={k}
+                              src={thumbImage(img)}
+                              alt=""
+                              loading="lazy"
+                              className="w-14 h-14 rounded-lg object-cover border border-[#F3E6DA]"
                             />
                           ))}
                         </div>
-                      </div>
+                      )}
                     </div>
-                    <p className="text-gray-700 text-sm font-medium pl-13 leading-relaxed italic">
-                      {review.comment}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {!isPlaceholderData && (
@@ -581,7 +720,7 @@ export default function ProductDetails() {
           </span>
           <button
             onClick={() =>
-              setQuantity((q) => Math.min(product.stock || 10, q + 1))
+              setQuantity((q) => Math.min(view.stock || 10, q + 1))
             }
             className="p-3"
           >
@@ -590,17 +729,17 @@ export default function ProductDetails() {
         </div>
 
         <button
-          onClick={product.inStock ? handleOrderNow : handleRequestStock}
-          disabled={!product.inStock && clicked}
+          onClick={view.inStock ? handleOrderNow : handleRequestStock}
+          disabled={!view.inStock && clicked}
           className={`flex-[1.5] h-12 rounded-xl font-bold text-xs transition-all ${
-            product.inStock
+            view.inStock
               ? "bg-[#FC6701] text-white hover:bg-[#e05a00]"
               : clicked
               ? "bg-gray-400 text-white cursor-not-allowed"
               : "bg-red-500 text-white hover:bg-red-600"
           }`}
         >
-          {product.inStock
+          {view.inStock
             ? "Order Now"
             : clicked
             ? "Requested"
@@ -609,7 +748,7 @@ export default function ProductDetails() {
 
         <button
           onClick={handleAddToCart}
-          disabled={!product.inStock}
+          disabled={!view.inStock}
           className="disabled:opacity-40 flex-1 h-12 bg-[#022043] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-2"
         >
           Cart

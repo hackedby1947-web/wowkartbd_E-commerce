@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api";
-import { trackOrderSubmitted } from "../utils/metaPixel";
+import { trackOrderSubmitted, setPixelUser } from "../utils/metaPixel";
+import { saveMyOrder } from "../utils/myOrders";
 
 const OrderSuccess = () => {
   const { id } = useParams();
@@ -45,7 +46,21 @@ const OrderSuccess = () => {
 
   // Meta Pixel: OrderSubmitted (Purchase না — Purchase যায় admin confirm করলে, backend থেকে)
   useEffect(() => {
-    if (order?._id) trackOrderSubmitted(order);
+    if (order?._id) {
+      // আগে customer এর তথ্য Pixel কে, তারপর event — যাতে event এর সাথে customer মিলে যায়
+      (async () => {
+        if (order.deliveryInfo) {
+          await setPixelUser({
+            phone: order.deliveryInfo.phoneNumber,
+            name: order.deliveryInfo.fullName,
+            city: order.deliveryInfo.city,
+            userId: order.user && order.user !== "guest" ? order.user : undefined,
+          });
+        }
+        trackOrderSubmitted(order);
+      })();
+      saveMyOrder(order); // পরে login ছাড়াই track করার জন্য এই device এ মনে রাখা
+    }
   }, [order]);
 
   useEffect(() => {
@@ -195,6 +210,19 @@ const OrderSuccess = () => {
             </div>
           )}
         </div>
+
+        {/* Track order */}
+        <button
+          onClick={() => {
+            const qs = new URLSearchParams({ id: order._id.slice(-8).toUpperCase() });
+            if (order.deliveryInfo?.phoneNumber) qs.set("phone", order.deliveryInfo.phoneNumber);
+            navigate(`/track-order?${qs}`);
+          }}
+          className="w-full mb-3 bg-white border-2 border-[#FC6701] text-[#FC6701] py-3.5 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+        >
+          <Truck size={18} />
+          <span className="text-sm sm:text-base">অর্ডার ট্র্যাক করুন</span>
+        </button>
 
         {/* CTA Button */}
         <button

@@ -20,7 +20,7 @@ useEffect(() => {
   const fetchProducts = async () => {
     try {
         setLoading(true)
-      const res = await api.get("/api/products?status=unpublish");
+      const res = await api.get("/api/products?status=unpublished");
       setProducts(res.data);
     } catch (error) {
       console.error("Product load error:", error);

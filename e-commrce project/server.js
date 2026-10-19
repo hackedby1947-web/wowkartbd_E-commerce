@@ -5,6 +5,11 @@ import compression from "compression"
 import jwt from "jsonwebtoken"
 import { assertSecrets, adminSecret, accessSecret } from "./config/secrets.js"
 import Admin from "./models/Admin.js"
+import couponRoutes from "./routes/couponRoutes.js"
+import { shareProduct } from "./controllers/shareController.js"
+import { sitemap } from "./controllers/seoController.js"
+import abandonedCartRoutes from "./routes/abandonedCartRoutes.js"
+import reportRoutes from "./routes/reportRoutes.js"
 import connectDB from "./config/db.js"
 import productRoutes from "./routes/productRoutes.js"
 import deliveryFeeRoutes from "./routes/deliveryfeeRoutes.js";
@@ -44,6 +49,11 @@ app.set("trust proxy", 1);
 // ⚡ Health check — UptimeRobot / cron-job.org দিয়ে প্রতি ১০ মিনিটে ping করলে
 // Render free server ঘুমাবে না (cold start এর ৩০-৬০ সেকেন্ড delay থাকবে না)
 app.get("/health", (req, res) => res.status(200).send("ok"));
+
+// 🔗 Product share link — Facebook/WhatsApp এ ছবি সহ preview, মানুষকে website এ পাঠায়
+app.get("/s/:id", shareProduct);
+// 🔍 Google sitemap
+app.get("/sitemap.xml", sitemap);
 
 // ⚡ gzip compression — JSON response ৭০-৮০% ছোট হয়ে যায়
 app.use(compression());
@@ -191,6 +201,9 @@ app.get("/api/deliveryfee", (req, res) => {
 
 // order route
 app.use("/api/orders", orderRoutes);
+app.use("/api/coupons", couponRoutes); // 🎟️ coupon
+app.use("/api/abandoned-carts", abandonedCartRoutes); // 🛒 checkout এ নম্বর দিয়ে অর্ডার করেনি
+app.use("/api/reports", reportRoutes); // 📊 sales report
 
 // payments route
 // app.use("/api", paymentRoutes);

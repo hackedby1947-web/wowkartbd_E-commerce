@@ -65,19 +65,20 @@ export default function ProductReviews() {
               <div className="flex justify-between items-start mb-1">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 flex items-center justify-center rounded-2xl bg-linear-to-br from-indigo-500 to-purple-600 text-white font-bold">
-                    {review.user?.name
-                      ? review.user.name[0].toUpperCase()
-                      : "U"}
+                    {(review.user?.name || review.name || "C")[0].toUpperCase()}
                   </div>
 
                   <div>
                     <h4 className="font-bold text-gray-800">
-                      {review.user?.name || "Verified Buyer"}
+                      {review.user?.name || review.name || "Customer"}
                     </h4>
 
-                    <p className="text-[11px] font-bold text-green-600 flex items-center gap-1">
-                      <CheckCircle2 size={12} /> Verified Purchase
-                    </p>
+                    {/* আগে সব review এ "Verified Purchase" লেখা থাকত — এখন শুধু যেটা order দিয়ে মিলেছে */}
+                    {review.verifiedPurchase && (
+                      <p className="text-[11px] font-bold text-green-600 flex items-center gap-1">
+                        <CheckCircle2 size={12} /> Verified Purchase
+                      </p>
+                    )}
 
                     <span className="text-[11px] text-gray-500">
                       {new Date(review.createdAt).toLocaleDateString("en-GB")}

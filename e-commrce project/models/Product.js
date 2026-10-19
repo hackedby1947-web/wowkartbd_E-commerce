@@ -6,8 +6,19 @@ import  DeliveryFee  from "./DeliveryFee.js";
 // Review sub-schema
 const reviewSchema = new mongoose.Schema(
   {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order', required: true }, // 🔹 Add order reference
+    // website থেকে customer নিজে দিলে user + order থাকে
+    // admin panel থেকে যোগ করলে (Facebook/WhatsApp/ফোনে পাওয়া মতামত) user থাকে না, name থাকে
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' },
+    name: { type: String, trim: true, maxlength: 60 },
+    source: {
+      type: String,
+      enum: ["website", "facebook", "whatsapp", "messenger", "phone", "in_person", "other"],
+      default: "website",
+    },
+    addedByAdmin: { type: Boolean, default: false },
+    // সত্যিই এই product কিনে delivered পেয়েছে (order দিয়ে মিলানো)
+    verifiedPurchase: { type: Boolean, default: false },
     rating: { type: Number, required: true, min: 1, max: 5 },
     comment: { type: String, required: true },
     images: { type: [String], default: [] }, // 🔹 image URLs
@@ -134,6 +145,26 @@ totalStockRequests: {
 
 
   reviews: [reviewSchema] ,
+
+  // 🎛️ Variant — যেমন size/মডেল অনুযায়ী আলাদা দাম ও stock
+  // variant থাকলে product এর price = সবচেয়ে কম দাম, stock = সব variant এর যোগফল (server নিজে হিসাব করে)
+  variants: [
+    new mongoose.Schema(
+      {
+        label: { type: String, required: true, trim: true, maxlength: 60 }, // যেমন "18 cm", "XL", "500ml"
+        price: { type: Number, required: true, min: 0 },
+        oldprice: { type: Number, min: 0 },
+        costPrice: { type: Number, min: 0 }, // না দিলে product এর costPrice ধরা হবে
+        stock: { type: Number, default: 0, min: 0 },
+      },
+      { _id: true }
+    ),
+  ],
+  variantLabel: { type: String, trim: true, maxlength: 30 }, // যেমন "Size", "সাইজ", "মডেল"
+
+  // ⚠️ Low stock: এর সমান বা কম হলে admin কে জানানো হবে (খালি = .env এর LOW_STOCK_THRESHOLD বা ৫)
+  lowStockThreshold: { type: Number, min: 0 },
+  lowStockNotifiedAt: { type: Date },
 
 
 

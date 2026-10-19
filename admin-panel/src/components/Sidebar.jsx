@@ -8,7 +8,7 @@ import {
   Landmark, BarChart2, Megaphone, Tag, Store, 
   Smartphone, ShoppingBag, Settings, ChevronDown, PanelLeftClose, 
   User, Tickets, Truck,
-  MessageCircleCheck
+  MessageCircleCheck, Star, TicketPercent, PackageX, ShoppingBasket, LineChart
 } from 'lucide-react';
 import api from "../api";
 
@@ -68,6 +68,11 @@ useEffect(() => {
     { name: 'Products', icon: Package, key: 'products' },
     { name: 'Customers', icon: Users, key: 'customers' },
     { name: 'Stock Request', icon: FileText, key: 'stockrequest' },
+    { name: 'Low Stock', icon: PackageX, key: 'lowstock' },
+    { name: 'Abandoned Cart', icon: ShoppingBasket, key: 'abandoned' },
+    { name: 'Sales Report', icon: LineChart, key: 'reports' },
+    { name: 'Reviews', icon: Star, key: 'reviews' },
+    { name: 'Coupons', icon: TicketPercent, key: 'coupons' },
     { name: 'Finances', icon: Landmark, key: 'finances' },
     { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
     { name: 'Marketing', icon: Megaphone, key: 'marketing', hasSubmenu: true },

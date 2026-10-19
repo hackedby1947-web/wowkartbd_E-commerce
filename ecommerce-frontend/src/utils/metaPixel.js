@@ -10,6 +10,64 @@ const contentsOf = (items = []) =>
 
 const totalQty = (items = []) => items.reduce((n, i) => n + (i.quantity || 1), 0);
 
+// =====================================================================
+// 🎯 Advanced Matching — customer এর ফোন/নাম/ইমেইল Meta কে দেওয়া (browser নিজে SHA-256 hash করে পাঠায়)
+// এতে Meta ঠিক মানুষকে চিনতে পারে → retargeting ও ad optimization ভালো হয়
+// =====================================================================
+const PIXEL_ID = import.meta.env.VITE_META_PIXEL_ID || "1594545995745658";
+let matchData = {};
+
+// 01712345678 / +8801712345678 → 8801712345678 (Meta এর format)
+const bdPhone = (raw) => {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("88")) d = d.slice(2);
+  return /^01[3-9]\d{8}$/.test(d) ? "88" + d : null;
+};
+const clean = (v) => String(v || "").trim().toLowerCase();
+
+// server (Conversions API) এর মতো একই hash — যাতে browser আর server এর customer মিলে যায়
+const sha256 = async (text) => {
+  try {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * @param {{ phone?, email?, name?, city?, userId? }} info
+ */
+export const setPixelUser = async ({ phone, email, name, city, userId } = {}) => {
+  if (typeof window === "undefined" || typeof window.fbq !== "function") return;
+  const next = { ...matchData, country: "bd" };
+
+  const ph = bdPhone(phone);
+  if (ph) next.ph = ph;
+  if (email && /@/.test(email)) next.em = clean(email);
+  if (name) {
+    const [first, ...rest] = String(name).trim().split(/\s+/);
+    if (first) next.fn = clean(first).replace(/[^a-z\u0980-\u09ff]/g, "");
+    if (rest.length) next.ln = clean(rest.join("")).replace(/[^a-z\u0980-\u09ff]/g, "");
+  }
+  if (city) next.ct = clean(city).replace(/[^a-z\u0980-\u09ff]/g, "");
+
+  // external_id: login থাকলে user id, না থাকলে ফোন (server ও একই নিয়মে পাঠায়)
+  const ext = userId ? String(userId) : ph;
+  if (ext) {
+    const h = await sha256(clean(ext));
+    if (h) next.external_id = h;
+  }
+
+  if (JSON.stringify(next) === JSON.stringify(matchData)) return; // বদল না হলে আবার পাঠানো হবে না
+  matchData = next;
+  try {
+    window.fbq("init", PIXEL_ID, matchData); // একই pixel আবার init = customer data update
+  } catch {
+    /* ignore */
+  }
+};
+
 // tracking কখনো site ভাঙবে না
 const track = (event, params = {}, eventId) => {
   if (typeof window === "undefined" || typeof window.fbq !== "function") return;

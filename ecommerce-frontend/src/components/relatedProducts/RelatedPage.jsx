@@ -63,10 +63,16 @@ import { useQuery } from "@tanstack/react-query";
 import api from "../../api";
 import { ArrowLeft, ChevronRight, Star, Truck } from "lucide-react";
 import { thumbImage } from "../../utils/imageOptimizer";
+import useSeo from "../../hooks/useSeo";
 
 export default function RelatedPage() {
   const { categoryName } = useParams();
   const navigate = useNavigate();
+
+  useSeo({
+    title: categoryName,
+    description: `${categoryName} — সেরা দামে কিনুন WowkartBD থেকে। সারা বাংলাদেশে ক্যাশ অন ডেলিভারি।`,
+  });
 
   const fetchProducts = async () => {
     // ⚡ শুধু এই category র published product (deleted/unpublished আর আসবে না)

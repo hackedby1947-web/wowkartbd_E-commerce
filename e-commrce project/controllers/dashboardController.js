@@ -17,8 +17,15 @@ export const getDashboardStats = async (req, res) => {
       }
     ]);
 
-    const revenue = result[0]?.totalRevenue || 0;
-    const profit = result[0]?.totalProfit || 0;
+    // 🎟️ Coupon এর ছাড় আয় আর লাভ থেকে বাদ
+    const discountAgg = await Order.aggregate([
+      { $match: { status: "delivered", discount: { $gt: 0 } } },
+      { $group: { _id: null, total: { $sum: "$discount" } } },
+    ]);
+    const totalDiscount = discountAgg[0]?.total || 0;
+
+    const revenue = (result[0]?.totalRevenue || 0) - totalDiscount;
+    const profit = (result[0]?.totalProfit || 0) - totalDiscount;
     const sales = result[0]?.totalSales || 0;
 
     // 2️⃣ Success Rate calculation

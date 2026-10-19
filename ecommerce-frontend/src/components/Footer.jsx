@@ -15,6 +15,7 @@ const QUICK_LINKS = [
   { to: "/", label: "হোম পেজ" },
   { to: "/categories", label: "শপ" },
   { to: "/profile/my-order", label: "আমার অর্ডার" },
+  { to: "/track-order", label: "অর্ডার ট্র্যাক করুন" },
   { to: "/contact", label: "যোগাযোগ" },
 ];
 

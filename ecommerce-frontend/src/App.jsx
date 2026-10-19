@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { preloadProductPage } from "./utils/productQueries";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthProvider";
 import CartProvider from './context/CartContext';
+import { WishlistProvider } from './context/WishlistContext';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from "react-hot-toast";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -35,6 +36,9 @@ const PrivacyPolicy      = lazy(() => import("./components/privacypolicy/Privacy
 const RefundPolicy       = lazy(() => import("./components/privacypolicy/RefundPolicy"));
 const FAQS               = lazy(() => import("./components/privacypolicy/FAQPage"));
 const Terms              = lazy(() => import("./components/privacypolicy/TermsAndConditions"));
+const TrackOrder         = lazy(() => import("./pages/TrackOrder"));
+const ForgotPassword     = lazy(() => import("./pages/ForgotPassword"));
+const Wishlist           = lazy(() => import("./pages/Wishlist"));
 
 
 
@@ -64,6 +68,22 @@ function PageLoader() {
 function TrackerWrapper() {
   useVisitorTracker();
 
+  // 📊 Meta Pixel: page বদলালে PageView (index.html শুধু প্রথম page এর PageView পাঠায়)
+  // এতে "এই page দেখেছে" ধরনের retargeting audience ঠিকমতো কাজ করে
+  const { pathname } = useLocation();
+  const firstPageRef = useRef(true);
+  useEffect(() => {
+    if (firstPageRef.current) {
+      firstPageRef.current = false;
+      return;
+    }
+    try {
+      window.fbq?.("track", "PageView");
+    } catch {
+      /* ignore */
+    }
+  }, [pathname]);
+
   // ⚡ Home লোড হওয়ার পর browser ফাঁকা থাকলে Product page এর code আগেই নামিয়ে রাখে
   // → product এ click করলে আর spinner/delay আসে না
   useEffect(() => {
@@ -79,6 +99,7 @@ function App() {
     <AuthProvider>
       <Toaster position="top-center" reverseOrder={false} />
       <CartProvider>
+      <WishlistProvider>
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>
             <TrackerWrapper />
@@ -104,6 +125,9 @@ function App() {
                   <Route path="/refund-policy"           element={<RefundPolicy />} />
                   <Route path="/faqs"                    element={<FAQS />} />
                   <Route path="/terms"                   element={<Terms />} />
+                  <Route path="/track-order"             element={<TrackOrder />} />
+                  <Route path="/forgot-password"         element={<ForgotPassword />} />
+                  <Route path="/wishlist"                element={<Wishlist />} />
                   <Route path="/login"                   element={<Login />} />
                   <Route path="/register"                element={<Register />} />
 
@@ -131,6 +155,7 @@ function App() {
             </Suspense>
           </BrowserRouter>
         </QueryClientProvider>
+      </WishlistProvider>
       </CartProvider>
     </AuthProvider>
   );

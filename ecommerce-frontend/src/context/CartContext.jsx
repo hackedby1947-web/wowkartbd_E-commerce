@@ -3,6 +3,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { trackAddToCart } from '../utils/metaPixel';
+import { cartKeyOf } from '../utils/cartKey';
 
 // ১. কনটেক্সট তৈরি
 const CartContext = createContext();
@@ -38,14 +39,14 @@ const addToCart = (product) => {
   trackAddToCart(product, product.quantity || 1);
 
   setCartItems((prev) => {
-    const isExist = prev.find(
-      (item) => item._id === product._id && item.selectedColor === product.selectedColor
-    );
+    // একই product + একই size + একই রঙ হলে শুধু পরিমাণ বাড়বে
+    const key = cartKeyOf(product);
+    const isExist = prev.find((item) => cartKeyOf(item) === key);
 
     if (isExist) {
       return prev.map((item) =>
-        item._id === product._id && item.selectedColor === product.selectedColor
-          ? { ...item, quantity: item.quantity + product.quantity }
+        cartKeyOf(item) === key
+          ? { ...item, quantity: Math.min(20, item.quantity + product.quantity) }
           : item
       );
     }

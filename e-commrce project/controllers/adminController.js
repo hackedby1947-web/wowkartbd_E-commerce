@@ -54,3 +54,43 @@ export const loginAdmin = async (req, res) => {
     res.status(500).json({ success: false, message: "Server error", error: err.message });
   }
 };
+
+// 🔐 PUT /api/admin/change-password  (logged-in admin)
+export const changeAdminPassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "বর্তমান ও নতুন password দুটোই দিন" });
+    }
+    if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ message: "নতুন password কমপক্ষে ৮ অক্ষরের হতে হবে" });
+    }
+    if (!/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      return res.status(400).json({ message: "নতুন password এ অক্ষর ও সংখ্যা দুটোই থাকতে হবে" });
+    }
+
+    const admin = await Admin.findById(req.admin._id);
+    if (!admin) return res.status(404).json({ message: "Admin not found" });
+
+    const ok = await bcrypt.compare(String(currentPassword), admin.password);
+    if (!ok) return res.status(400).json({ message: "বর্তমান password ভুল" });
+
+    if (await bcrypt.compare(newPassword, admin.password)) {
+      return res.status(400).json({ message: "নতুন password আগেরটার মতো হতে পারবে না" });
+    }
+
+    admin.password = await bcrypt.hash(newPassword, 12);
+    // ১ সেকেন্ড আগে সেট — নিচের নতুন token যেন বাতিল না হয়
+    admin.passwordChangedAt = new Date(Date.now() - 1000);
+    await admin.save();
+
+    // এই device এ login থাকবে, অন্য সব device থেকে logout হয়ে যাবে
+    const token = jwt.sign({ id: admin._id, email: admin.email }, adminSecret(), { expiresIn: "1d" });
+
+    res.json({ success: true, message: "Password বদলানো হয়েছে", token });
+  } catch (err) {
+    console.error("Change password error:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+};

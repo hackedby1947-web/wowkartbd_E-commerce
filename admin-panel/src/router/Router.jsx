@@ -45,6 +45,11 @@ import LiveVisitor from "../visitorTracker/LiveVisitor";
 import Banner from "../components/Banner";
 import DeliveryFee from "../components/DeliveryFee";
 import Tickets from "../components/messages/Tickets";
+import Reviews from "../pages/Reviews";
+import Coupons from "../pages/Coupons";
+import LowStock from "../pages/LowStock";
+import AbandonedCarts from "../pages/AbandonedCarts";
+import Reports from "../pages/Reports";
 
 export const router = createBrowserRouter([
   {
@@ -76,6 +81,11 @@ export const router = createBrowserRouter([
       { path: "banners", element: <Banner /> },
       { path: "deliveryfee", element: <DeliveryFee /> },
       { path: "tickets", element: <Tickets /> },
+      { path: "reviews", element: <Reviews /> },
+      { path: "coupons", element: <Coupons /> },
+      { path: "lowstock", element: <LowStock /> },
+      { path: "abandoned", element: <AbandonedCarts /> },
+      { path: "reports", element: <Reports /> },
       { path: "shop", element: <Analytics /> },
 
 

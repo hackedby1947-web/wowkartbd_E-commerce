@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react"; // useEffect add korun
 import { MoreVerticalIcon, Truck, Calendar, MapPin, Hash, Loader2 } from "lucide-react";
 import api from "../../api";
+import CustomerRiskBadge from "./CustomerRiskBadge";
 
 const NewOrders = ({ searchTerm }) => {
   const [openMenu, setOpenMenu] = useState(null);
@@ -184,6 +185,8 @@ const getStatusStyle = (status) => {
           <div className="flex flex-col">
             <span className="text-sm font-bold text-slate-700">{order.deliveryInfo?.fullName}</span>
             <span className="text-xs text-slate-500">{order.deliveryInfo?.phoneNumber}</span>
+            {/* 🚩 এই নম্বরের আগের order এর হিসাব (fake order চেনার জন্য) */}
+            <CustomerRiskBadge phone={order.deliveryInfo?.phoneNumber} />
           </div>
         </td>
 

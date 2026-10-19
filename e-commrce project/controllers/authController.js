@@ -452,6 +452,10 @@ export const refreshTokenController = async (req, res) => {
     const payload = jwt.verify(token, refreshSecret());
     const user = await User.findById(payload.id);
     if (!user) return res.status(401).json({ message: "User not found" });
+    // password বদলানোর আগের login হলে বাতিল
+    if (user.passwordChangedAt && payload.iat * 1000 < user.passwordChangedAt.getTime()) {
+      return res.status(401).json({ message: "Password changed, please login again" });
+    }
 
     const accessToken = generateAccessToken(user._id);
     res.json({ accessToken });
@@ -511,5 +515,102 @@ export const getTotalUsers = async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ message: "Server Error", error });
+  }
+};
+
+// =====================================================================
+// 🔐 Password ভুলে গেলে — মোবাইলে SMS OTP
+// =====================================================================
+import crypto from "crypto";
+import { sendSms, smsEnabled } from "../services/sms.js";
+
+const normMobile = (raw) => {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("88")) d = d.slice(2);
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+};
+const hashOtp = (otp) => crypto.createHash("sha256").update(String(otp)).digest("hex");
+
+// POST /api/auth/forgot-password { mobile }
+export const forgotPassword = async (req, res) => {
+  try {
+    const mobile = normMobile(req.body.mobile);
+    if (!mobile) return res.status(400).json({ message: "সঠিক মোবাইল নম্বর দিন" });
+    if (!smsEnabled()) {
+      return res.status(503).json({ message: "এখন SMS পাঠানো যাচ্ছে না। আমাদের সাথে যোগাযোগ করুন।" });
+    }
+
+    // নম্বর থাকুক বা না থাকুক একই উত্তর — কার account আছে বোঝা যাবে না
+    const generic = { message: "এই নম্বরে account থাকলে ৬ সংখ্যার কোড SMS এ পাঠানো হয়েছে" };
+
+    const user = await User.findOne({ mobile }).select("+resetOtpExpires");
+    if (!user) return res.json(generic);
+
+    // ১ মিনিটের মধ্যে আবার না
+    if (user.resetOtpExpires && user.resetOtpExpires.getTime() - 9 * 60 * 1000 > Date.now()) {
+      return res.json(generic);
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    user.resetOtpHash = hashOtp(otp);
+    user.resetOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    user.resetOtpAttempts = 0;
+    await user.save({ validateModifiedOnly: true });
+
+    const shop = process.env.SHOP_NAME || "WowkartBD";
+    const sent = await sendSms(mobile, `${shop}: আপনার password reset কোড ${otp}। ১০ মিনিট চলবে। কাউকে বলবেন না।`);
+    if (!sent.ok) console.error("Reset OTP SMS failed:", sent.error);
+
+    res.json(generic);
+  } catch (error) {
+    console.error("Forgot password error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// POST /api/auth/reset-password { mobile, otp, newPassword }
+export const resetPassword = async (req, res) => {
+  try {
+    const mobile = normMobile(req.body.mobile);
+    const otp = String(req.body.otp || "").trim();
+    const newPassword = String(req.body.newPassword || "");
+
+    if (!mobile || !/^\d{6}$/.test(otp)) return res.status(400).json({ message: "নম্বর আর ৬ সংখ্যার কোড দিন" });
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ message: "নতুন password কমপক্ষে ৬ অক্ষরের হতে হবে" });
+    }
+
+    const user = await User.findOne({ mobile }).select("+resetOtpHash +resetOtpExpires +resetOtpAttempts");
+    const invalid = { message: "কোড ভুল বা মেয়াদ শেষ। আবার কোড চান।" };
+    if (!user || !user.resetOtpHash || !user.resetOtpExpires || user.resetOtpExpires < new Date()) {
+      return res.status(400).json(invalid);
+    }
+
+    // ৫ বার ভুল হলে কোড বাতিল
+    if (user.resetOtpAttempts >= 5) {
+      user.resetOtpHash = undefined;
+      await user.save({ validateModifiedOnly: true });
+      return res.status(400).json(invalid);
+    }
+
+    const ok = crypto.timingSafeEqual(Buffer.from(hashOtp(otp)), Buffer.from(user.resetOtpHash));
+    if (!ok) {
+      user.resetOtpAttempts += 1;
+      await user.save({ validateModifiedOnly: true });
+      return res.status(400).json({ message: `কোড ভুল। আর ${Math.max(0, 5 - user.resetOtpAttempts)} বার চেষ্টা করতে পারবেন।` });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 10);
+    user.provider = user.provider || "local";
+    user.resetOtpHash = undefined;
+    user.resetOtpExpires = undefined;
+    user.resetOtpAttempts = 0;
+    user.passwordChangedAt = new Date(Date.now() - 1000);
+    await user.save({ validateModifiedOnly: true });
+
+    res.json({ message: "Password বদলানো হয়েছে। এখন নতুন password দিয়ে login করুন।" });
+  } catch (error) {
+    console.error("Reset password error:", error);
+    res.status(500).json({ message: "Server error" });
   }
 };

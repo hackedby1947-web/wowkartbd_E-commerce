@@ -4,10 +4,47 @@ import {
   ShieldCheck, Mail, Phone, Moon, Sun, ArrowLeft 
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import api from '../api';
 
 const Settings = () => {
   const [activeTab, setActiveTab] = useState('profile');
   const navigate = useNavigate();
+
+  // 🔐 Password change
+  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMsg, setPwMsg] = useState(null); // { type: 'ok' | 'error', text }
+
+  const handlePasswordChange = async () => {
+    if (pwSaving) return;
+    setPwMsg(null);
+
+    if (!pw.current || !pw.next || !pw.confirm) {
+      return setPwMsg({ type: 'error', text: 'তিনটি ঘরই পূরণ করুন' });
+    }
+    if (pw.next.length < 8 || !/[A-Za-z]/.test(pw.next) || !/\d/.test(pw.next)) {
+      return setPwMsg({ type: 'error', text: 'নতুন password কমপক্ষে ৮ অক্ষরের, অক্ষর ও সংখ্যা দুটোই থাকতে হবে' });
+    }
+    if (pw.next !== pw.confirm) {
+      return setPwMsg({ type: 'error', text: 'নতুন password দুটো মিলছে না' });
+    }
+
+    setPwSaving(true);
+    try {
+      const res = await api.put('/api/admin/change-password', {
+        currentPassword: pw.current,
+        newPassword: pw.next,
+      });
+      // নতুন token — এই device এ login থাকবে, অন্য সব device থেকে logout
+      if (res.data?.token) localStorage.setItem('token', res.data.token);
+      setPw({ current: '', next: '', confirm: '' });
+      setPwMsg({ type: 'ok', text: 'Password বদলানো হয়েছে ✓ অন্য সব device থেকে logout হয়ে গেছে।' });
+    } catch (err) {
+      setPwMsg({ type: 'error', text: err.response?.data?.message || 'Password বদলানো যায়নি' });
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   const tabs = [
     { id: 'profile', label: 'Profile', icon: <User size={18} /> },
@@ -134,18 +171,33 @@ const Settings = () => {
                     <div className="space-y-6">
                       <div className="space-y-2">
                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Current Password</label>
-                        <input type="password" placeholder="••••••••" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
+                        <input type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} placeholder="••••••••" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                           <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">New Password</label>
-                          <input type="password" placeholder="Minimum 8 characters" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
+                          <input type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} placeholder="Minimum 8 characters" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
                         </div>
                         <div className="space-y-2">
                           <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Confirm Password</label>
-                          <input type="password" placeholder="Re-type new password" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
+                          <input type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && handlePasswordChange()} placeholder="Re-type new password" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
                         </div>
                       </div>
+
+                      {pwMsg && (
+                        <p className={`text-sm font-bold px-4 py-3 rounded-2xl ${pwMsg.type === 'ok' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}`}>
+                          {pwMsg.text}
+                        </p>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={handlePasswordChange}
+                        disabled={pwSaving}
+                        className="px-6 py-3.5 bg-indigo-600 text-white rounded-2xl text-sm font-black hover:bg-indigo-700 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {pwSaving ? 'Updating...' : 'Update Password'}
+                      </button>
                     </div>
                     
                     <div className="p-6 bg-rose-50 rounded-[28px] border border-rose-100 flex items-start gap-4 mt-10">

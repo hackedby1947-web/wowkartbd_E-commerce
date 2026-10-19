@@ -9,6 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 import api from "../../api";
+import { printInvoices } from "../../utils/printInvoice";
 
 const Processing = ({ searchTerm }) => {
   const [openMenu, setOpenMenu] = useState(null);
@@ -151,6 +152,18 @@ const Processing = ({ searchTerm }) => {
   return (
     // Full page scroll container
     <div className="h-screen w-full overflow-auto bg-gray-50 p-4">
+      {/* 🧾 সব processing order এর invoice একসাথে print (parcel বানানোর সময়) */}
+      {filteredOrders.length > 0 && (
+        <div className="flex justify-end px-4 pt-4">
+          <button
+            type="button"
+            onClick={() => printInvoices(filteredOrders)}
+            className="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900"
+          >
+            🧾 সব Invoice Print ({filteredOrders.length})
+          </button>
+        </div>
+      )}
       {/* Horizontal scrollable table wrapper */}
       <div className="overflow-x-auto min-w-full">
         <table className="w-full text-left border-collapse min-w-200">

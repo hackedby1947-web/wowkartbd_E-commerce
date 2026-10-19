@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
 
     <!-- Google Analytics -->
-    <!-- ⚠️ নতুন ব্র্যান্ডের নিজস্ব GA ID বসান (নিচের ID টা পুরনো RoyalCartX এর) -->
+    <!-- ⚠️ নিচের G-JDRM5JEH1D পুরনো RoyalCartX এর। WowkartBD এর নতুন GA4 property বানিয়ে
+         দুই জায়গাতেই (script src আর gtag config) নতুন ID বসান -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-JDRM5JEH1D"></script>
     <script>
       window.dataLayer = window.dataLayer || [];
@@ -54,6 +55,7 @@
     <!-- End Meta Pixel Code -->
 
     <!-- Preconnect for faster loading -->
+    <!-- ⚠️ নিচের onrender.com address আপনার backend (VITE_API_URL) এর সাথে মিলতে হবে -->
     <link rel="preconnect" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://api-royalcart-8iay.onrender.com" />
 
@@ -104,12 +106,8 @@
     <meta name="robots" content="index, follow" />
     <meta name="googlebot" content="index, follow" />
 
-    <!-- Canonical -->
-    <!-- ⚠️ নিজের আসল ডোমেইন বসান (সব জায়গায় www.wowkartbd.com খুঁজে replace করুন) -->
-    <link
-      rel="canonical"
-      href="https://www.wowkartbd.com/"
-    />
+    <!-- Canonical: প্রতিটা page এর নিজের canonical React (useSeo) বসায়।
+         এখানে homepage এর canonical রাখলে সব product page Google কে বলত "আসল page হলো homepage" -->
 
     <!-- =========================================================
          SEO

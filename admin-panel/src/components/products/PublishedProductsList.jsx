@@ -276,7 +276,7 @@ Publish
 
 ) : (
 <button
-onClick={() => updateProductStatus(item._id, "unpublish")}
+onClick={() => updateProductStatus(item._id, "unpublished")}
 className="w-full text-left px-4 py-2 text-sm hover:bg-gray-50">
 Unpublish
 </button>

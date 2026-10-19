@@ -259,8 +259,11 @@ import React from 'react';
 import { Trash2, Store, Heart, ShieldCheck, Minus, Plus, CheckCircle2, BadgeCheck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from "react-router-dom";
+import useSeo from "../hooks/useSeo";
+import { cartKeyOf } from "../utils/cartKey";
 
 export default function Cart() {
+  useSeo({ title: "Cart", noindex: true });
   const { cartItems, setCartItems } = useCart();
   const navigate = useNavigate();
 
@@ -280,7 +283,7 @@ export default function Cart() {
   const toggleSelect = (id) => {
     setCartItems(prev =>
       prev.map(item =>
-        item._id === id          // ✅ fix
+        cartKeyOf(item) === id          // ✅ fix
           ? item.inStock
             ? { ...item, selected: !item.selected }
             : item
@@ -291,7 +294,7 @@ export default function Cart() {
 
   const updateQty = (id, delta) => {
     setCartItems(prev => prev.map(item =>
-      item._id === id            // ✅ fix
+      cartKeyOf(item) === id            // ✅ fix
         ? { ...item, quantity: Math.max(1, item.quantity + delta) }
         : item
     ));
@@ -299,7 +302,7 @@ export default function Cart() {
 
   const handleColorChange = (id, color) => {
     setCartItems(prev => prev.map(item =>
-      item._id === id            // ✅ fix
+      cartKeyOf(item) === id            // ✅ fix
         ? { ...item, selectedColor: color }
         : item
     ));
@@ -361,7 +364,7 @@ export default function Cart() {
 
             return (
               <div
-                key={item._id}                              // ✅ fix
+                key={cartKeyOf(item)}                              // ✅ fix
                 className={`bg-white p-5 rounded-4xl transition-all border-2 ${
                   item.selected ? 'border-pink-500 shadow-md' : 'border-transparent shadow-sm'
                 }`}
@@ -371,7 +374,7 @@ export default function Cart() {
                   <div className="flex items-center gap-3">
                     <button
                       disabled={!item.inStock}
-                      onClick={() => toggleSelect(item._id)}  // ✅ fix
+                      onClick={() => toggleSelect(cartKeyOf(item))}  // ✅ fix
                     >
                       {item.inStock ? (
                         item.selected ? (
@@ -410,6 +413,9 @@ export default function Cart() {
                     <div className="flex justify-between items-start">
                       <div>
                         <p className="text-lg font-bold text-gray-900 leading-tight">{item.title}</p>
+                        {item.selectedVariant?.label && (
+                          <p className="text-xs font-semibold text-gray-500 mt-0.5">{item.selectedVariant.label}</p>
+                        )}
                         <div className="flex items-center gap-1.5 mt-1">
                           <div className={`w-2 h-2 rounded-full ${item.inStock ? 'bg-green-500' : 'bg-red-500'}`} />
                           <p className={`text-[10px] font-black uppercase tracking-widest ${item.inStock ? 'text-green-600' : 'text-red-500'}`}>
@@ -432,7 +438,7 @@ export default function Cart() {
                         {item.colors?.map((color, i) => (
                           <button
                             key={i}
-                            onClick={() => handleColorChange(item._id, color)}  // ✅ fix
+                            onClick={() => handleColorChange(cartKeyOf(item), color)}  // ✅ fix
                             className={`text-[10px] px-3 py-1 rounded-full font-bold transition-all border ${
                               (item.selectedColor || item.colors[0]) === color
                                 ? 'bg-pink-600 text-white border-pink-600 shadow-md shadow-pink-100'
@@ -449,7 +455,7 @@ export default function Cart() {
                     <div className="flex items-center justify-between mt-6">
                       <div className="flex items-center bg-gray-50 rounded-xl border border-gray-200 p-1">
                         <button
-                          onClick={() => updateQty(item._id, -1)}
+                          onClick={() => updateQty(cartKeyOf(item), -1)}
                           aria-label="পরিমাণ কমান"
                           className="w-8 h-8 flex items-center justify-center hover:bg-white rounded-lg transition-all"
                         >
@@ -457,7 +463,7 @@ export default function Cart() {
                         </button>
                         <p className="px-5 font-black text-gray-800">{item.quantity || 1}</p>
                         <button
-                          onClick={() => updateQty(item._id, 1)}
+                          onClick={() => updateQty(cartKeyOf(item), 1)}
                           aria-label="পরিমাণ বাড়ান"
                           className="w-8 h-8 flex items-center justify-center hover:bg-white rounded-lg transition-all"
                         >
@@ -469,7 +475,7 @@ export default function Cart() {
                         <Trash2
                           size={18}
                           className="cursor-pointer hover:text-red-500 transition-colors"
-                          onClick={() => setCartItems(prev => prev.filter(i => i._id !== item._id))}  // ✅ fix
+                          onClick={() => setCartItems(prev => prev.filter(i => cartKeyOf(i) !== cartKeyOf(item)))}  // ✅ fix
                         />
                       </div>
                     </div>

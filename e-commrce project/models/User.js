@@ -34,6 +34,12 @@ const userSchema = new mongoose.Schema(
     dateOfBirth: {
       type: Date,   // YYYY-MM-DD ফরম্যাটে রাখা যাবে
     },
+    // 🔐 Password reset (SMS OTP)
+    resetOtpHash: { type: String, select: false },
+    resetOtpExpires: { type: Date, select: false },
+    resetOtpAttempts: { type: Number, default: 0, select: false },
+    passwordChangedAt: { type: Date }, // এর আগের সব login বাতিল
+
     gender: {
       type: String,
       enum: ["male", "female", "other"], // শুধুমাত্র এই 3 option অনুমোদিত

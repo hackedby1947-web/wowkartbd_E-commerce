@@ -4,6 +4,11 @@ import { getDeliveryFeeForCity } from "./deliveryFeeController.js";
 import axios from "axios";
 import mongoose from "mongoose";
 import { changeOrderStatus, trackMetaEvent, META_EVENTS } from "../services/orderLifecycle.js";
+import { sendOrderSms } from "../services/sms.js";
+import { evaluateCoupon, reserveCoupon, releaseCoupon } from "../services/coupon.js";
+import { deductItemStock, checkLowStock } from "../services/inventory.js";
+import { notifyNewOrder } from "../services/notify.js";
+import AbandonedCart from "../models/AbandonedCart.js";
 
 // Facebook cookie গুলো সঠিক format এ আছে কিনা (fb.1.<time>.<id>)
 // ---------- Order input validation ----------
@@ -143,7 +148,7 @@ const safeFbCookie = (v) => (typeof v === "string" && /^fb\.\d\.\d+\.[\w-]+$/.te
 
 export const createOrder = async (req, res) => {
   try {
-    const { user, items, deliveryInfo: rawInfo, fbp, fbc, eventSourceUrl, email } = req.body;
+    const { user, items, deliveryInfo: rawInfo, fbp, fbc, eventSourceUrl, email, couponCode } = req.body;
 
     // 🔒 কার order — body থেকে না, login token থেকে।
     // আগে body তে অন্য কারো user id দিলে order তার "My Orders" এ চলে যেত।
@@ -164,6 +169,9 @@ export const createOrder = async (req, res) => {
       const q = Number(item?.quantity);
       if (!mongoose.Types.ObjectId.isValid(item?.productId)) {
         return res.status(400).json({ message: "Invalid product" });
+      }
+      if (item.variantId && !mongoose.Types.ObjectId.isValid(item.variantId)) {
+        return res.status(400).json({ message: "Invalid size/variant" });
       }
       // আগে -5, 0, 1.5 ইত্যাদি quantity দিলে total negative হতো আর stock বেড়ে যেত
       if (!Number.isInteger(q) || q < 1 || q > MAX_QTY) {
@@ -195,11 +203,16 @@ export const createOrder = async (req, res) => {
     let subtotal = 0;
     let totalProfit = 0;
 
-    // একই product একাধিক লাইনে (আলাদা রঙ) থাকলে মোট পরিমাণ দিয়ে stock check
+    // একই product/variant একাধিক লাইনে (আলাদা রঙ) থাকলে মোট পরিমাণ দিয়ে stock check
     const qtyByProduct = {};
+    const qtyByVariant = {};
     for (const item of items) {
       const key = String(item.productId);
       qtyByProduct[key] = (qtyByProduct[key] || 0) + item.quantity;
+      if (item.variantId) {
+        const vk = `${key}:${item.variantId}`;
+        qtyByVariant[vk] = (qtyByVariant[vk] || 0) + item.quantity;
+      }
     }
 
     // 🔒 STOCK CHECK + PROFIT CALCULATION
@@ -210,14 +223,24 @@ export const createOrder = async (req, res) => {
         return res.status(404).json({ message: "Product not found" });
       }
 
-      if (!product.inStock || product.stock < qtyByProduct[String(product._id)]) {
+      // 🎛️ Variant (size/মডেল) — variant থাকা product এ variant বাছাই বাধ্যতামূলক
+      let variant = null;
+      if (product.variants?.length) {
+        variant = item.variantId ? product.variants.id(item.variantId) : null;
+        if (!variant) {
+          return res.status(400).json({ message: `${product.title} এর ${product.variantLabel || "size"} বাছাই করুন` });
+        }
+        if (variant.stock < qtyByVariant[`${product._id}:${variant._id}`]) {
+          return res.status(400).json({ message: `${product.title} (${variant.label}) stock এ নেই` });
+        }
+      } else if (!product.inStock || product.stock < qtyByProduct[String(product._id)]) {
         return res.status(400).json({
           message: `${product.title} is out of stock`
         });
       }
 
-      const price = product.price;
-      const costPrice = product.costPrice;
+      const price = variant ? variant.price : product.price;
+      const costPrice = variant?.costPrice ?? product.costPrice ?? 0;
 
       const itemTotal = price * item.quantity;
       const profit = (price - costPrice) * item.quantity;
@@ -233,6 +256,8 @@ export const createOrder = async (req, res) => {
         quantity: item.quantity,
         profit,
         selectedColor: cleanStr(item.selectedColor, 50) || null,
+        variantId: variant?._id,
+        variantLabel: variant?.label,
         deliveryEnabled: product.deliveryEnabled !== false, // false হলেই Free Delivery
         images: product.images || []
       });
@@ -244,13 +269,31 @@ export const createOrder = async (req, res) => {
     const chargeDelivery = orderItems.some((it) => it.deliveryEnabled);
     const deliveryFee = chargeDelivery ? await getDeliveryFeeForCity(deliveryInfo.city) : 0;
 
+    // 🎟️ COUPON (সবসময় server এ যাচাই — browser এর হিসাব বিশ্বাস করা হয় না)
+    let discount = 0;
+    let couponInfo;
+    if (couponCode) {
+      const result = await evaluateCoupon({ code: couponCode, subtotal, deliveryFee, phone });
+      if (!result.ok) return res.status(400).json({ message: result.message, couponError: true });
+
+      const reserved = await reserveCoupon(result.coupon._id);
+      if (!reserved) {
+        return res.status(400).json({ message: "এই coupon এর ব্যবহার শেষ হয়ে গেছে", couponError: true });
+      }
+      discount = result.discount;
+      couponInfo = { code: result.coupon.code, type: result.coupon.type, discount };
+    }
+
     // Calculate totalAmount backend-side
-    const totalAmount = subtotal + deliveryFee;
+    const totalAmount = Math.max(0, subtotal + deliveryFee - discount);
 
     // 📦 CREATE ORDER
     const newOrder = new Order({
       user: orderUser,
       items: orderItems,
+      subtotal,
+      discount,
+      coupon: couponInfo,
       totalAmount,
       deliveryFee,
       deliveryInfo,
@@ -266,23 +309,31 @@ export const createOrder = async (req, res) => {
       },
     });
 
-    await newOrder.save();
-
-    // 📉 UPDATE STOCK
-    for (let item of orderItems) {
-      const product = await Product.findById(item.productId);
-
-      product.stock -= item.quantity;
-      if (product.stock <= 0) {
-        product.stock = 0;
-        product.inStock = false;
-      }
-
-      await product.save();
+    try {
+      await newOrder.save();
+    } catch (err) {
+      if (couponInfo) await releaseCoupon(couponInfo.code); // order না হলে coupon এর ব্যবহার ফেরত
+      throw err;
     }
+
+    // 📉 UPDATE STOCK (variant হলে variant এর stock ও কমে)
+    for (const item of orderItems) {
+      await deductItemStock(item);
+    }
+
+    // ⚠️ Stock কম হলে admin কে জানানো, 🔔 নতুন order এর খবর, 🛒 abandoned cart "converted"
+    checkLowStock(orderItems.map((i) => i.productId));
+    notifyNewOrder(newOrder);
+    AbandonedCart.updateMany(
+      { phone, status: { $in: ["new", "called"] } },
+      { $set: { status: "converted", convertedOrder: newOrder._id } }
+    ).catch(() => {});
 
     // 📊 Meta: শুধু "OrderSubmitted" (এটা sale না)। browser pixel ও একই event_id দেয়, তাই Meta একবারই গোনে।
     trackMetaEvent(newOrder._id, META_EVENTS.SUBMITTED, { eventId: `submitted_${newOrder._id}` }).catch(() => {});
+
+    // 📱 Customer কে "অর্ডার পেয়েছি" SMS (background এ)
+    sendOrderSms(newOrder._id, "placed");
 
     // response এ customer এর IP/browser info পাঠানো হবে না
     newOrder.meta = undefined;
@@ -624,7 +675,8 @@ console.log("Final Clean Address:", finalAddress);
         recipient_name: info.fullName,
         recipient_phone: info.phoneNumber,
         recipient_address: finalAddress, // সুন্দরভাবে সাজানো অ্যাড্রেস
-        cod_amount: Math.round(order.totalAmount),
+        // bKash এ আগেই টাকা দিলে courier কে টাকা তুলতে হবে না
+        cod_amount: order.isPaid ? 0 : Math.round(order.totalAmount),
         note: "Babu's Father Ecommerce Order"
       },
       {
@@ -799,3 +851,135 @@ console.log("Final Clean Address:", finalAddress);
 //     });
 //   }
 // };
+
+// =====================================================================
+// 📦 Order tracking (login ছাড়া) — POST /api/orders/track { orderId, phone }
+// =====================================================================
+export const trackOrder = async (req, res) => {
+  try {
+    const phone = normalizePhone(req.body.phone);
+    const rawId = String(req.body.orderId || "").trim().replace(/^#/, "").toLowerCase();
+
+    if (!phone) return res.status(400).json({ message: "সঠিক মোবাইল নম্বর দিন" });
+    if (!/^[0-9a-f]{6,24}$/.test(rawId)) return res.status(400).json({ message: "সঠিক Order ID দিন" });
+
+    const phones = [phone, "+88" + phone, "88" + phone];
+    let order = null;
+
+    if (rawId.length === 24) {
+      order = await Order.findOne({ _id: rawId, "deliveryInfo.phoneNumber": { $in: phones } }).lean();
+    } else {
+      // ছোট ID (#AB12CD34) — এই নম্বরের order গুলোর মধ্যে খোঁজা
+      const list = await Order.find({ "deliveryInfo.phoneNumber": { $in: phones } })
+        .sort({ createdAt: -1 })
+        .limit(100)
+        .lean();
+      order = list.find((o) => String(o._id).endsWith(rawId)) || null;
+    }
+
+    // নম্বর আর ID না মিললে একই উত্তর — কারো order আছে কিনা বোঝা যাবে না
+    if (!order) return res.status(404).json({ message: "এই Order ID আর ফোন নম্বরে কোনো অর্ডার পাওয়া যায়নি" });
+
+    res.json({
+      id: String(order._id).slice(-8).toUpperCase(),
+      status: order.status,
+      createdAt: order.createdAt,
+      confirmedAt: order.confirmedAt,
+      deliveredAt: order.deliveredAt,
+      cancelledAt: order.cancelledAt,
+      returnedAt: order.returnedAt,
+      customerName: String(order.deliveryInfo?.fullName || "").split(" ")[0],
+      city: order.deliveryInfo?.city,
+      items: (order.items || []).map((i) => ({
+        productId: i.productId,
+        title: i.title,
+        price: i.price,
+        quantity: i.quantity,
+        selectedColor: i.selectedColor,
+        image: i.images?.[0],
+      })),
+      subtotal: order.subtotal ?? (order.items || []).reduce((a, i) => a + i.price * i.quantity, 0),
+      deliveryFee: order.deliveryFee || 0,
+      discount: order.discount || 0,
+      totalAmount: order.totalAmount,
+      isPaid: Boolean(order.isPaid),
+      trackingCode: order.tracking_code || null,
+      courierTrackingUrl: order.tracking_code ? `https://steadfast.com.bd/t/${order.tracking_code}` : null,
+    });
+  } catch (error) {
+    console.error("Track order error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// =====================================================================
+// 🚩 Customer history (admin) — GET /api/orders/customer-history?phones=017..,018..
+// এই নম্বরে আগে কয়টা order, কয়টা delivered, কয়টা return/cancel — fake order চেনার জন্য
+// =====================================================================
+export const getCustomerHistory = async (req, res) => {
+  try {
+    const list = [...new Set(String(req.query.phones || "").split(",").map(normalizePhone).filter(Boolean))].slice(0, 100);
+    if (!list.length) return res.json({});
+
+    const variants = list.flatMap((p) => [p, "+88" + p, "88" + p]);
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const rows = await Order.aggregate([
+      { $match: { "deliveryInfo.phoneNumber": { $in: variants } } },
+      {
+        $group: {
+          _id: "$deliveryInfo.phoneNumber",
+          total: { $sum: 1 },
+          delivered: { $sum: { $cond: [{ $eq: ["$status", "delivered"] }, 1, 0] } },
+          returned: { $sum: { $cond: [{ $eq: ["$status", "returned"] }, 1, 0] } },
+          cancelled: { $sum: { $cond: [{ $eq: ["$status", "cancelled"] }, 1, 0] } },
+          open: { $sum: { $cond: [{ $in: ["$status", ["pending", "processing", "shipped"]] }, 1, 0] } },
+          recent: { $sum: { $cond: [{ $gte: ["$createdAt", dayAgo] }, 1, 0] } },
+          lastOrderAt: { $max: "$createdAt" },
+        },
+      },
+    ]);
+
+    // একই নম্বর আলাদা format এ থাকলে যোগ করা
+    const out = {};
+    for (const r of rows) {
+      const key = normalizePhone(r._id);
+      if (!key) continue;
+      const acc = out[key] || { total: 0, delivered: 0, returned: 0, cancelled: 0, open: 0, recent: 0, lastOrderAt: null };
+      for (const k of ["total", "delivered", "returned", "cancelled", "open", "recent"]) acc[k] += r[k];
+      if (!acc.lastOrderAt || r.lastOrderAt > acc.lastOrderAt) acc.lastOrderAt = r.lastOrderAt;
+      out[key] = acc;
+    }
+
+    // ঝুঁকির মাত্রা
+    for (const [key, h] of Object.entries(out)) {
+      const bad = h.returned + h.cancelled;
+      const finished = h.delivered + bad;
+      const reasons = [];
+      let level = h.total <= 1 ? "new" : "good";
+
+      if (h.returned >= 2 && h.returned >= h.delivered) {
+        level = "high";
+        reasons.push(`${h.returned}টা return`);
+      } else if (finished >= 3 && h.delivered / finished < 0.5) {
+        level = "high";
+        reasons.push(`সফল মাত্র ${Math.round((h.delivered / finished) * 100)}%`);
+      } else if (h.returned >= 1 || h.cancelled >= 2) {
+        level = "medium";
+        if (h.returned) reasons.push(`${h.returned}টা return`);
+        if (h.cancelled) reasons.push(`${h.cancelled}টা cancel`);
+      }
+      if (h.recent >= 3 || h.open >= 3) {
+        if (level !== "high") level = "medium";
+        reasons.push(`২৪ ঘণ্টায় ${h.recent}টা order`);
+      }
+
+      out[key] = { ...h, level, reasons, successRate: finished ? Math.round((h.delivered / finished) * 100) : null };
+    }
+
+    res.json(out);
+  } catch (error) {
+    console.error("Customer history error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+};

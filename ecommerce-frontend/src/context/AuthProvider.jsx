@@ -86,10 +86,17 @@
 import React, { useState, useEffect } from "react";
 import { AuthContext } from "./AuthContext";
 import api from "../api";
+import { setPixelUser } from "../utils/metaPixel";
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  // 🎯 Login করা customer এর তথ্য Meta Pixel কে (advanced matching)
+  useEffect(() => {
+    if (!user) return;
+    setPixelUser({ phone: user.mobile, email: user.email, name: user.name, userId: user._id || user.id });
+  }, [user]);
 
   const login = (userData, accessToken) => {
     setUser(userData);

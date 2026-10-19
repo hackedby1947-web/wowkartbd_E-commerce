@@ -3,6 +3,7 @@ import { PackagePlus, X, Loader2 } from "lucide-react";
 import api from "../../api";
 import CategorySelect from "./CategorySelect";
 import FreeDeliveryToggle from "./FreeDeliveryToggle";
+import VariantEditor, { cleanVariants } from "./VariantEditor";
 
 const MAX_IMAGES = 5;
 
@@ -63,6 +64,9 @@ const compressImage = (file, maxSize = 1600, quality = 0.82) =>
 const AddProductForm = () => {
   const [images, setImages] = useState([]);
   const [colors, setColors] = useState([]);
+  const [variants, setVariants] = useState([]);
+  const [variantLabel, setVariantLabel] = useState("Size");
+  const [lowStockThreshold, setLowStockThreshold] = useState("");
   const [formData, setFormData] = useState(EMPTY_FORM);
 
   // 🔒 Double click আটকানো
@@ -99,14 +103,17 @@ const AddProductForm = () => {
     if (!formData.category.trim()) {
       return alert("Category select করুন, অথবা Other দিলে নতুন ক্যাটাগরির নাম লিখুন");
     }
-    const price = Number(formData.price);
+    // Variant থাকলে দাম/stock variant থেকে (উপরের Price/Stock না দিলেও চলবে)
+    const cleanV = cleanVariants(variants);
+    if (variants.length && cleanV.length !== variants.length) return alert("প্রতিটা variant এর নাম আর দাম দিন, না হলে লাইনটা মুছে দিন");
+    const price = cleanV.length ? Math.min(...cleanV.map((v) => v.price)) : Number(formData.price);
     const costPrice = Number(formData.costPrice);
-    const stock = Number(formData.stock);
+    const stock = cleanV.length ? cleanV.reduce((s, v) => s + v.stock, 0) : Number(formData.stock);
     const oldprice = formData.oldprice === "" ? null : Number(formData.oldprice);
 
     if (!(price > 0)) return alert("সঠিক Price দিন");
     if (!(costPrice >= 0) || formData.costPrice === "") return alert("Cost Price দিন");
-    if (!Number.isInteger(stock) || stock < 0 || formData.stock === "") return alert("Stock সংখ্যা দিন");
+    if (!Number.isInteger(stock) || stock < 0 || (!cleanV.length && formData.stock === "")) return alert("Stock সংখ্যা দিন");
     if (oldprice !== null && !(oldprice > 0)) return alert("Old Price সঠিক নয়");
     if (images.length === 0) return alert("কমপক্ষে ১টি ছবি দিন");
 
@@ -125,6 +132,11 @@ const AddProductForm = () => {
       fd.append("price", price);
       fd.append("costPrice", costPrice);
       fd.append("stock", stock);
+      if (cleanV.length) {
+        fd.append("variants", JSON.stringify(cleanV));
+        fd.append("variantLabel", variantLabel.trim() || "Size");
+      }
+      if (lowStockThreshold !== "") fd.append("lowStockThreshold", Number(lowStockThreshold));
       if (oldprice !== null) fd.append("oldprice", oldprice);
       fd.append("description", formData.description);
       fd.append("deliveryEnabled", !formData.freeDelivery); // Free Delivery চালু = deliveryEnabled false
@@ -152,6 +164,8 @@ const AddProductForm = () => {
       setFormData(EMPTY_FORM);
       setColors([]);
       setImages([]);
+      setVariants([]);
+      setLowStockThreshold("");
     } catch (error) {
       console.error("Product upload error:", error);
       // server এর আসল কারণ দেখাবে (যেমন: ছবি 5MB এর বেশি, login শেষ)
@@ -259,6 +273,29 @@ const AddProductForm = () => {
           <div>
             <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Stock</label>
             <input type="number" min="0" step="1" name="stock" value={formData.stock} onChange={handleChange} className={inputCls} />
+          </div>
+
+          {/* 🎛️ Variants */}
+          <div className="col-span-2">
+            <VariantEditor
+              variants={variants}
+              onChange={setVariants}
+              variantLabel={variantLabel}
+              onLabelChange={setVariantLabel}
+            />
+          </div>
+
+          {/* ⚠️ Low stock alert */}
+          <div className="col-span-2 sm:col-span-1">
+            <label className="text-[11px] font-semibold text-gray-500 mb-1 block">Stock কত হলে alert দেবে</label>
+            <input
+              type="number"
+              min="0"
+              value={lowStockThreshold}
+              onChange={(e) => setLowStockThreshold(e.target.value)}
+              placeholder="খালি = ৫"
+              className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none"
+            />
           </div>
 
           {/* Colors */}

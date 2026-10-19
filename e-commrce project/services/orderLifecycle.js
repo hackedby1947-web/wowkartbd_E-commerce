@@ -8,6 +8,9 @@
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
 import { sendOrderEvent } from "./metaCapi.js";
+import { sendOrderSms } from "./sms.js";
+import Coupon from "../models/Coupon.js";
+import { deductItemStock, restoreItemStock } from "./inventory.js";
 
 export const ORDER_STATUSES = ["pending", "processing", "shipped", "delivered", "cancelled", "returned"];
 
@@ -57,20 +60,11 @@ export async function trackMetaEvent(orderId, name, opts = {}) {
 const fireAndForget = (promise) => promise.catch((e) => console.error("Meta tracking error:", e.message));
 
 async function restoreStock(items) {
-  for (const it of items) {
-    // ফেরত আসলে stock অবশ্যই ০ এর বেশি হবে, তাই inStock = true
-    await Product.updateOne({ _id: it.productId }, { $inc: { stock: it.quantity || 1 }, $set: { inStock: true } });
-  }
+  for (const it of items) await restoreItemStock(it); // variant হলে variant এর stock ও ফেরত
 }
 
 async function deductStock(items) {
-  for (const it of items) {
-    const product = await Product.findById(it.productId).select("stock").lean();
-    if (!product) continue;
-    const stock = Math.max(0, (product.stock || 0) - (it.quantity || 1));
-    // updateOne → পুরনো product এ কোনো required field না থাকলেও validation error হবে না
-    await Product.updateOne({ _id: it.productId }, { $set: { stock, inStock: stock > 0 } });
-  }
+  for (const it of items) await deductItemStock(it);
 }
 
 /**
@@ -116,7 +110,22 @@ export async function changeOrderStatus(orderId, newStatus, { source = "admin", 
     order.stockRestored = false;
   }
 
+  // 🎟️ Coupon: cancel/return হলে ব্যবহার ফেরত, আবার চালু করলে আবার গোনা
+  if (order.coupon?.code) {
+    if (CLOSED.includes(newStatus) && !order.coupon.released) {
+      await Coupon.updateOne({ code: order.coupon.code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+      order.coupon.released = true;
+    } else if (!CLOSED.includes(newStatus) && order.coupon.released) {
+      await Coupon.updateOne({ code: order.coupon.code }, { $inc: { usedCount: 1 } });
+      order.coupon.released = false;
+    }
+  }
+
   await order.save();
+
+  // 📱 Customer SMS (প্রতিটা একবারই যায়)
+  if (CONFIRMED.includes(newStatus)) sendOrderSms(order._id, "confirmed");
+  if (newStatus === "delivered") sendOrderSms(order._id, "delivered");
 
   // 📊 Meta events (প্রতিটা একবারই যায়)
   const wasConfirmed = Boolean(order.confirmedAt);

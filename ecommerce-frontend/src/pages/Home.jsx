@@ -4,11 +4,19 @@ import CategoryTiles from "../components/CategoryTiles";
 import CategoryProducts from "../components/CategoryProducts";
 import TrendingProducts from "../components/TrendingProducts";
 import useCategories from "../hooks/useCategories";
+import useSeo from "../hooks/useSeo";
 
 export default function Home() {
   const [searchParams] = useSearchParams();
   const selectedCategory = searchParams.get("category");
   const { data: categories = [] } = useCategories();
+
+  useSeo({
+    title: selectedCategory || undefined,
+    description: "WowkartBD — রান্নাঘর, গ্যাজেট ও দরকারি পণ্য। সারা বাংলাদেশে ক্যাশ অন ডেলিভারি।",
+    path: "/",
+    // Store এর তথ্য index.html এ আছে, এখানে আবার দেওয়ার দরকার নেই
+  });
 
   return (
     <main className="min-h-screen bg-[#FBF4EC] font-nova pb-6">

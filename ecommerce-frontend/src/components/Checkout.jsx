@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useMemo, useContext, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Trash2 } from "lucide-react";
+import { Trash2, Tag, X, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api";
 import { useCart } from "../context/CartContext";
 import { AuthContext } from "../context/AuthContext";
-import { trackInitiateCheckout, getFbCookies } from "../utils/metaPixel";
+import { trackInitiateCheckout, getFbCookies, setPixelUser } from "../utils/metaPixel";
+import { cartKeyOf } from "../utils/cartKey";
 
 const MOBILE_REGEX = /^01[3-9]\d{8}$/;
 
@@ -149,7 +150,15 @@ const Checkout = () => {
     return feeMap[locationKey(districtName)] ?? feeMap.default;
   }, [cartItems, districtName, feeMap]);
 
-  const grandTotal = itemsTotal + deliveryFee;
+  // 🎟️ Coupon
+  const [couponInput, setCouponInput] = useState("");
+  const [coupon, setCoupon] = useState(null); // { code, discount, freeDelivery, message }
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState("");
+
+  // free delivery coupon হলে ছাড় = delivery fee (জেলা বদলালে সাথে সাথে বদলায়)
+  const discount = coupon ? (coupon.freeDelivery ? deliveryFee : Math.min(coupon.discount, itemsTotal)) : 0;
+  const grandTotal = Math.max(0, itemsTotal + deliveryFee - discount);
   const locationChosen = selectedAddress ? true : !!formData.district;
 
   // ---------- Meta Pixel: InitiateCheckout (একবারই) ----------
@@ -159,6 +168,74 @@ const Checkout = () => {
     initCheckoutFiredRef.current = true;
     trackInitiateCheckout(cartItems, itemsTotal);
   }, [cartItems, itemsTotal]);
+
+  // ---------- Coupon ----------
+  const couponPhone = () => (selectedAddress ? selectedAddress.phone : formData.phone)?.trim() || undefined;
+
+  const applyCoupon = async (code = couponInput, { silent = false } = {}) => {
+    const clean = String(code || "").trim().toUpperCase();
+    if (!clean) return setCouponError("Coupon code লিখুন");
+    setCouponLoading(true);
+    setCouponError("");
+    try {
+      const { data } = await api.post("/api/coupons/validate", {
+        code: clean,
+        items: cartItems.map((i) => ({ productId: i._id || i.id, quantity: i.quantity || 1, variantId: i.selectedVariant?._id })),
+        city: districtName || undefined,
+        phone: couponPhone(),
+      });
+      setCoupon(data);
+      setCouponInput(data.code);
+      if (!silent) toast.success(data.message);
+    } catch (err) {
+      setCoupon(null);
+      setCouponError(err.response?.data?.message || "Coupon যাচাই করা যায়নি");
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const removeCoupon = () => {
+    setCoupon(null);
+    setCouponInput("");
+    setCouponError("");
+  };
+
+  // Cart বা জেলা বদলালে coupon আবার যাচাই (যেমন minimum এর নিচে চলে গেলে)
+  const couponCodeRef = useRef(null);
+  couponCodeRef.current = coupon?.code;
+  useEffect(() => {
+    if (couponCodeRef.current) applyCoupon(couponCodeRef.current, { silent: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsTotal, districtName]);
+
+  // ---------- 🛒 Abandoned cart: সঠিক নম্বর লিখে অর্ডার না করলে admin call করতে পারবে ----------
+  const lastSavedRef = useRef("");
+  useEffect(() => {
+    const phone = (selectedAddress ? selectedAddress.phone : formData.phone)?.trim();
+    if (!phone || !MOBILE_REGEX.test(phone) || !cartItems.length) return;
+    const payload = {
+      phone,
+      name: (selectedAddress ? selectedAddress.fullName : formData.fullName)?.trim() || undefined,
+      district: districtName || undefined,
+      items: cartItems.map((i) => ({
+        productId: i._id || i.id,
+        quantity: i.quantity || 1,
+        variantId: i.selectedVariant?._id,
+        selectedColor: i.selectedColor || undefined,
+      })),
+    };
+    const sig = JSON.stringify(payload);
+    if (sig === lastSavedRef.current) return;
+
+    // 🎯 Meta Pixel advanced matching (অর্ডারের আগেই, যাতে OrderSubmitted এ customer চেনা যায়)
+    setPixelUser({ phone, name: payload.name, city: payload.district, email: user?.email, userId: user?._id });
+    const t = setTimeout(() => {
+      lastSavedRef.current = sig;
+      api.post("/api/abandoned-carts", payload).catch(() => {});
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [formData.phone, formData.fullName, selectedAddress, districtName, cartItems]);
 
   // ---------- Handlers ----------
   const handleChange = (e) => {
@@ -230,11 +307,13 @@ const Checkout = () => {
           productId: item._id || item.id,
           quantity: item.quantity || 1,
           selectedColor: item.selectedColor || null,
+          variantId: item.selectedVariant?._id || undefined,
         })),
         deliveryInfo: deliveryData,
         ...getFbCookies(), // fbp, fbc — Conversions API এর জন্য
         eventSourceUrl: window.location.href,
         email: user?.email || null,
+        couponCode: coupon?.code || undefined,
       };
 
       const { data } = await api.post("/api/orders", orderData);
@@ -248,6 +327,11 @@ const Checkout = () => {
 
       navigate("/order-success", { state: { order: data.order }, replace: true });
     } catch (error) {
+      // Coupon এর সমস্যা হলে coupon সরিয়ে কারণ দেখাবে, customer চাইলে coupon ছাড়াই অর্ডার করতে পারবে
+      if (error.response?.data?.couponError) {
+        setCoupon(null);
+        setCouponError(error.response.data.message);
+      }
       toast.error("অর্ডার ব্যর্থ হয়েছে: " + (error.response?.data?.message || "আবার চেষ্টা করুন"), {
         duration: 4000,
         style: { borderRadius: "12px", background: "#ef4444", color: "#fff" },
@@ -256,9 +340,9 @@ const Checkout = () => {
     }
   };
 
-  const handleRemove = (id) => {
+  const handleRemove = (key) => {
     if (cartItems.length > 1) {
-      setCartItems(cartItems.filter((item) => item._id !== id));
+      setCartItems(cartItems.filter((item) => cartKeyOf(item) !== key));
       toast.error("আইটেমটি রিমুভ করা হয়েছে");
     }
   };
@@ -368,7 +452,11 @@ const Checkout = () => {
                     onChange={handleChange}
                     className={inputClass(errors.phone)}
                   />
-                  {errors.phone && <p className="text-red-500 text-xs mt-1">{errors.phone}</p>}
+                  {errors.phone ? (
+                    <p className="text-red-500 text-xs mt-1">{errors.phone}</p>
+                  ) : (
+                    <p className="text-gray-400 text-[11px] mt-1">অর্ডার শেষ করতে সমস্যা হলে আমরা এই নম্বরে যোগাযোগ করতে পারি।</p>
+                  )}
                 </div>
 
                 {/* District */}
@@ -467,14 +555,17 @@ const Checkout = () => {
                 : 0;
 
               return (
-                <div key={product._id} className="flex items-center py-4 border-t border-gray-100 mt-2 gap-3 sm:gap-6">
+                <div key={cartKeyOf(product)} className="flex items-center py-4 border-t border-gray-100 mt-2 gap-3 sm:gap-6">
                   <div className="w-16 h-16 sm:w-24 sm:h-24 bg-gray-50 rounded-lg shrink-0 flex items-center justify-center border overflow-hidden">
                     <img src={product.images?.[0]} alt={product.title} className="object-cover w-full h-full" />
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <h3 className="text-sm sm:text-[15px] font-bold text-gray-800 truncate leading-tight">{product.title}</h3>
-                    <p className="text-[10px] sm:text-xs text-gray-500">Color: {product.selectedColor || "N/A"}</p>
+                    <p className="text-[10px] sm:text-xs text-gray-500">
+                      {product.selectedVariant?.label && <span className="font-semibold">{product.selectedVariant.label} · </span>}
+                      Color: {product.selectedColor || "N/A"}
+                    </p>
 
                     <div className="flex items-baseline gap-2 mt-1 sm:hidden">
                       <span className="text-orange-600 font-bold text-base">৳{product.price}</span>
@@ -495,7 +586,7 @@ const Checkout = () => {
                       Qty: <span className="font-bold">{product.quantity || 1}</span>
                     </p>
                     <button
-                      onClick={() => handleRemove(product._id)}
+                      onClick={() => handleRemove(cartKeyOf(product))}
                       disabled={cartItems.length <= 1}
                       aria-label="আইটেম রিমুভ করুন"
                       className={`p-1.5 sm:p-2 rounded-full transition-all duration-300 shadow-sm ${
@@ -530,6 +621,63 @@ const Checkout = () => {
 
             {locationChosen && deliveryFee > 0 && districtName && (
               <p className="text-xs text-gray-400 -mt-2 mb-4 text-right">{districtName}-এ ডেলিভারি চার্জ</p>
+            )}
+
+            {/* 🎟️ Coupon */}
+            <div className="mb-4">
+              {coupon ? (
+                <div className="flex items-center justify-between gap-2 bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Tag size={16} className="text-green-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-green-700">{coupon.code}</p>
+                      <p className="text-xs text-green-700/80">
+                        {coupon.freeDelivery ? "ডেলিভারি চার্জ ফ্রি" : `৳${discount} ছাড়`}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={removeCoupon}
+                    aria-label="Coupon সরান"
+                    className="p-1.5 rounded-full hover:bg-green-100 text-green-700"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <input
+                      value={couponInput}
+                      onChange={(e) => {
+                        setCouponInput(e.target.value.toUpperCase());
+                        if (couponError) setCouponError("");
+                      }}
+                      onKeyDown={(e) => e.key === "Enter" && applyCoupon()}
+                      placeholder="Coupon code"
+                      aria-label="Coupon code"
+                      className="flex-1 min-w-0 border border-gray-200 rounded-xl px-3 py-2.5 text-sm uppercase outline-none focus:border-orange-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => applyCoupon()}
+                      disabled={couponLoading || !couponInput.trim()}
+                      className="px-4 rounded-xl bg-[#022043] text-white text-sm font-semibold disabled:opacity-50 flex items-center gap-1"
+                    >
+                      {couponLoading ? <Loader2 size={16} className="animate-spin" /> : "Apply"}
+                    </button>
+                  </div>
+                  {couponError && <p className="text-xs text-red-600 mt-1.5">{couponError}</p>}
+                </>
+              )}
+            </div>
+
+            {discount > 0 && (
+              <div className="flex justify-between mb-4 text-green-700">
+                <span>Coupon ছাড়</span>
+                <span className="font-semibold">-৳ {discount}</span>
+              </div>
             )}
 
             <div className="flex justify-between border-t pt-4">

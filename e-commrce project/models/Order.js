@@ -13,6 +13,8 @@ const orderSchema = new mongoose.Schema(
         profit: { type: Number }, // ✅ এখানে রাখতে হবে
         quantity: { type: Number, default: 1 },
         selectedColor: { type: String, default: null },
+        variantId: { type: mongoose.Schema.Types.ObjectId }, // size/মডেল (থাকলে)
+        variantLabel: { type: String },
         deliveryEnabled: { type: Boolean, default: true },
         images: [{ type: String }], // multiple product images
       },
@@ -32,8 +34,29 @@ const orderSchema = new mongoose.Schema(
     },
 
     // Order amounts
-    totalAmount: { type: Number, required: true },
+    totalAmount: { type: Number, required: true }, // subtotal + deliveryFee - discount
     deliveryFee: { type: Number, default: 0 },
+    subtotal: { type: Number }, // শুধু product এর দাম
+    discount: { type: Number, default: 0 }, // coupon এর ছাড়
+
+    // 🎟️ Coupon
+    coupon: {
+      code: String,
+      type: { type: String },
+      discount: Number,
+      released: { type: Boolean, default: false }, // cancel/return এ ব্যবহার ফেরত দেওয়া হয়েছে
+    },
+
+    // 📱 কোন কোন SMS গেছে
+    smsLog: [
+      {
+        _id: false,
+        event: String,
+        ok: Boolean,
+        error: String,
+        at: Date,
+      },
+    ],
 
     // 
 

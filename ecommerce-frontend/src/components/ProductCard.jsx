@@ -1,5 +1,6 @@
-import { Star, Truck } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Star, Truck, Heart } from "lucide-react";
+import { useWishlist } from "../context/WishlistContext";
+import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCart } from "../context/CartContext";
@@ -9,6 +10,9 @@ import { prefetchProduct, toCartItem } from "../utils/productQueries";
 export default function ProductCard({ prod, isPopular = false }) {
   const { addToCart } = useCart();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const wish = useWishlist();
+  const wished = wish.has(prod._id);
 
   const hasDiscount = prod.oldprice && prod.price && prod.oldprice > prod.price;
   const discount = hasDiscount ? Math.round(((prod.oldprice - prod.price) / prod.oldprice) * 100) : 0;
@@ -16,7 +20,15 @@ export default function ProductCard({ prod, isPopular = false }) {
   // ⚡ আঙুল/মাউস card এ আসলেই details page এর data আনা শুরু
   const prefetch = () => prefetchProduct(queryClient, prod._id);
 
+  const hasVariants = prod.variants?.length > 0;
+
   const handleAdd = () => {
+    // size/variant আছে → আগে product page এ গিয়ে বাছাই করতে হবে
+    if (hasVariants) {
+      prefetch();
+      navigate(`/product/${prod._id}`, { state: { preview: prod } });
+      return;
+    }
     addToCart({
       ...toCartItem(prod),
       quantity: 1,
@@ -56,8 +68,22 @@ export default function ProductCard({ prod, isPopular = false }) {
               </span>
             )}
           </div>
+          {/* ❤️ Wishlist */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault(); // card এর link এ যাবে না
+              e.stopPropagation();
+              wish.toggle(prod);
+            }}
+            aria-label={wished ? "Wishlist থেকে সরান" : "Wishlist এ রাখুন"}
+            aria-pressed={wished}
+            className="absolute top-1.5 right-1.5 w-8 h-8 rounded-full bg-white/90 shadow-sm flex items-center justify-center"
+          >
+            <Heart size={16} className={wished ? "text-red-500 fill-red-500" : "text-gray-400"} />
+          </button>
           {!prod.inStock && (
-            <span className="absolute top-2 right-2 bg-white/90 text-red-500 text-[10px] font-bold px-2 py-0.5 rounded">
+            <span className="absolute top-11 right-1.5 bg-white/90 text-red-500 text-[10px] font-bold px-2 py-0.5 rounded">
               Out of Stock
             </span>
           )}
@@ -92,7 +118,7 @@ export default function ProductCard({ prod, isPopular = false }) {
         disabled={!prod.inStock}
         className="mt-3 w-full rounded-lg border border-[#F26A1B] text-[#F26A1B] text-[13px] font-semibold py-2 active:bg-orange-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
       >
-        Add to Cart
+        {hasVariants ? "অপশন দেখুন" : "Add to Cart"}
       </button>
     </article>
   );

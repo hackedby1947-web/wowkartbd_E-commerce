@@ -2,11 +2,30 @@
 import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import { uploadImage } from "./uploadController.js";
+import Order from "../models/Order.js";
+import { parseVariants, applyVariantRules, thresholdOf } from "../services/inventory.js";
+
+// Admin form থেকে শুধু এই field গুলো নেওয়া হবে (reviews, rating, totalSold ইত্যাদি form থেকে বদলানো যাবে না)
+const EDITABLE = [
+  "title", "price", "costPrice", "oldprice", "brand", "stock", "category", "colors",
+  "specifications", "description", "images", "deliveryEnabled", "variants", "variantLabel", "lowStockThreshold",
+];
+const pickEditable = (body) => {
+  const out = {};
+  for (const k of EDITABLE) if (body[k] !== undefined) out[k] = body[k];
+  for (const k of ["price", "costPrice", "oldprice", "stock", "lowStockThreshold"]) {
+    if (out[k] === "" || out[k] === "null") out[k] = k === "oldprice" || k === "lowStockThreshold" ? null : out[k];
+  }
+  if (out.variants !== undefined) out.variants = parseVariants(out.variants);
+  if (typeof out.colors === "string") out.colors = out.colors.split(",").map((c) => c.trim()).filter(Boolean);
+  if (out.deliveryEnabled !== undefined) out.deliveryEnabled = String(out.deliveryEnabled) !== "false";
+  return out;
+};
 
 // ---------- Performance helpers ----------
 // Product card এ যা লাগে শুধু সেটুকু — reviews, description, costPrice পাঠানো হবে না
 const CARD_FIELDS =
-  "title price oldprice inStock stock discount brand rating totalRatings totalSold category deliveryEnabled images colors status createdAt";
+  "title price oldprice inStock stock discount brand rating totalRatings totalSold category deliveryEnabled images colors status createdAt variants._id variants.label variants.price variants.oldprice variants.stock";
 
 // Public data browser এ ১ মিনিট cache, তারপর ৫ মিনিট পর্যন্ত পুরনোটা দেখিয়ে background এ নতুন আনবে
 const setPublicCache = (res, seconds = 60) =>
@@ -79,7 +98,8 @@ export const getProducts = async (req, res) => {
     if (!isAdmin) {
       filter.status = "published";
     } else if (status) {
-      filter.status = status;
+      // পুরনো ভুল "unpublish" লেখা product গুলোও ধরা
+      filter.status = status === "unpublished" || status === "unpublish" ? { $in: ["unpublished", "unpublish"] } : status;
     }
    
   
@@ -214,21 +234,13 @@ export const createProduct = async (req, res) => {
     if (req.files && req.files.length > 0)
       imageUrls = await uploadImage(req.files);
 
-    // ✅ FIX COLORS
-    let colors = [];
-
-    if (req.body.colors) {
-      if (Array.isArray(req.body.colors)) {
-        colors = req.body.colors;
-      } else {
-        colors = req.body.colors.split(","); // fallback
-      }
-    }
+    // ✅ শুধু অনুমোদিত field + variant থাকলে দাম/stock variant থেকে
+    const data = applyVariantRules(pickEditable(req.body));
+    if (!Array.isArray(data.colors)) data.colors = data.colors ? [data.colors] : [];
 
     const product = new Product({
-      ...req.body,
+      ...data,
       category,  // 👈 normalized
-      colors,   // 👈 override
       images: imageUrls
     });
 
@@ -246,12 +258,16 @@ export const updateProductStatus = async (req, res) => {
   try {
 
     const { productId } = req.params;
-    const { status } = req.body;
+    // admin panel এর এক জায়গা "unpublish", আরেক জায়গা "unpublished" পাঠাত — এখন সবসময় একই
+    const status = req.body.status === "unpublish" ? "unpublished" : req.body.status;
+    if (!["published", "unpublished", "deleted"].includes(status)) {
+      return res.status(400).json({ message: "Invalid status" });
+    }
 
     const product = await Product.findByIdAndUpdate(
       productId,
       { status },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!product) {
@@ -358,6 +374,8 @@ export const getPublicProductById = async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
+    product.reviews = (product.reviews || []).map(toPublicReview);
+
     setPublicCache(res);
     res.json(product);
   } catch (error) {
@@ -377,16 +395,21 @@ export const updateProduct = async (req, res) => {
       else delete req.body.category;
     }
 
-    // stock 0 হলে out of stock
-    if (req.body.stock == 0) {
-      req.body.inStock = false;
-    }
+    // ✅ শুধু অনুমোদিত field — আগে পুরো product (reviews সহ) overwrite হতো,
+    // ফলে edit করার সময় নতুন আসা review মুছে যেতে পারত
+    const category = req.body.category;
+    const data = applyVariantRules(pickEditable(req.body));
+    if (category !== undefined) data.category = category;
+    else delete data.category;
 
-    // ⭐ stock থাকলে inStock true + request reset
-    if (req.body.stock > 0) {
-      req.body.inStock = true;
-      req.body.totalStockRequests = 0;
-    }
+    // ⭐ stock থাকলে request reset, low stock alert আবার চালু
+    if (data.stock > 0) data.totalStockRequests = 0;
+    if (data.stock !== undefined) data.lowStockNotifiedAt = null;
+
+    // blob: URL (browser এর অস্থায়ী ছবি) কখনো database এ যাবে না
+    if (Array.isArray(data.images)) data.images = data.images.filter((u) => typeof u === "string" && /^https?:\/\//.test(u));
+
+    req.body = data;
 
     // const updatedProduct = await Product.findByIdAndUpdate(
     //   id,
@@ -553,7 +576,7 @@ export const addProductReview = async (req, res) => {
 
     // Already reviewed check per order
     const alreadyReviewed = product.reviews.find(
-      (r) => r.user.toString() === req.user.id.toString() && r.order.toString() === orderId
+      (r) => r.user?.toString() === req.user.id.toString() && r.order?.toString() === orderId
     );
 
     if (alreadyReviewed) {
@@ -570,23 +593,32 @@ export const addProductReview = async (req, res) => {
       }
     }
 
+    // ✅ এই customer এর delivered order এ এই product থাকলে "Verified purchase"
+    const verifiedPurchase = mongoose.Types.ObjectId.isValid(orderId)
+      ? Boolean(
+          await Order.exists({
+            _id: orderId,
+            user: String(req.user.id),
+            status: "delivered",
+            "items.productId": product._id,
+          })
+        )
+      : false;
+
     const review = {
       user: req.user.id,
       order: req.body.orderId || null, // 🔹 schema অনুযায়ী ঠিক
+      source: "website",
+      verifiedPurchase,
       rating: Number(rating),
       comment,
       images: imageUrls,
     };
 
     product.reviews.push(review);
+    recalcRating(product);
 
-    // Update rating
-    product.totalRatings = product.reviews.length;
-    product.rating =
-      product.reviews.reduce((acc, r) => acc + r.rating, 0) /
-      product.reviews.length;
-
-    await product.save();
+    await product.save({ validateModifiedOnly: true });
 
     res.status(201).json({
       message: "Review added successfully",
@@ -617,7 +649,7 @@ export const getMyReviews = async (req, res) => {
     products.forEach(product => {
       product.reviews.forEach(review => {
         if (
-          review.user.toString() === userId.toString() &&
+          review.user?.toString() === userId.toString() &&
           review.order // ensure orderId exists
         ) {
           myReviews.push({
@@ -662,6 +694,199 @@ export const getDeliveryFlags = async (req, res) => {
 
     const products = await Product.find({ _id: { $in: ids } }).select("deliveryEnabled").lean();
     res.json(Object.fromEntries(products.map((p) => [p._id.toString(), p.deliveryEnabled !== false])));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+
+// =====================================================================
+// ⭐ Reviews — helpers + Admin panel
+// =====================================================================
+
+const recalcRating = (product) => {
+  const list = product.reviews || [];
+  product.totalRatings = list.length;
+  product.rating = list.length ? Number((list.reduce((a, r) => a + r.rating, 0) / list.length).toFixed(2)) : 0;
+};
+
+// Website এ যা যাবে: নাম, rating, মতামত, ছবি, verified কিনা — order id / admin info না
+const toPublicReview = (r) => ({
+  _id: r._id,
+  user: r.user?.name ? { name: r.user.name } : { name: r.name || "Customer" },
+  rating: r.rating,
+  comment: r.comment,
+  images: r.images || [],
+  // পুরনো website review গুলো order দিয়ে দেওয়া, তাই সেগুলোও verified
+  verifiedPurchase: Boolean(r.verifiedPurchase || (!r.addedByAdmin && r.order)),
+  source: r.source || "website",
+  createdAt: r.createdAt,
+});
+
+const normalizeBdPhone = (raw) => {
+  let d = String(raw || "").replace(/\D/g, "");
+  if (d.startsWith("88")) d = d.slice(2);
+  return /^01[3-9]\d{8}$/.test(d) ? d : null;
+};
+
+// GET /api/products/:id/admin-reviews  (admin) — একটা product এর সব review
+export const getProductReviewsAdmin = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: "Product not found" });
+    }
+    const product = await Product.findById(req.params.id)
+      .select("title images rating totalRatings reviews")
+      .populate("reviews.user", "name email")
+      .lean();
+    if (!product) return res.status(404).json({ message: "Product not found" });
+
+    const reviews = (product.reviews || [])
+      .map((r) => ({
+        ...r,
+        displayName: r.user?.name || r.name || "Customer",
+        verifiedPurchase: Boolean(r.verifiedPurchase || (!r.addedByAdmin && r.order)),
+      }))
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    res.json({
+      product: { _id: product._id, title: product.title, image: product.images?.[0], rating: product.rating, totalRatings: product.totalRatings },
+      reviews,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// POST /api/products/:id/admin-reviews  (admin)
+// Facebook / WhatsApp / ফোনে পাওয়া আসল customer এর মতামত যোগ করা
+export const addReviewByAdmin = async (req, res) => {
+  try {
+    const name = String(req.body.name || "").trim().slice(0, 60);
+    const comment = String(req.body.comment || "").trim().slice(0, 1000);
+    const rating = Number(req.body.rating);
+    const source = String(req.body.source || "");
+    const SOURCES = ["facebook", "whatsapp", "messenger", "phone", "in_person", "other"];
+
+    if (name.length < 2) return res.status(400).json({ message: "Customer এর নাম দিন" });
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ message: "Rating ১ থেকে ৫ দিন" });
+    if (comment.length < 3) return res.status(400).json({ message: "Customer এর মতামত লিখুন" });
+    if (!SOURCES.includes(source)) return res.status(400).json({ message: "মতামত কোথা থেকে পেয়েছেন সেটা select করুন" });
+
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) return res.status(404).json({ message: "Product not found" });
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ message: "Product not found" });
+
+    // ✅ Order ID বা ফোন নম্বর দিলে — সত্যিই কিনে পেয়েছে কিনা মিলিয়ে "Verified purchase"
+    let order = null;
+    const orderId = String(req.body.orderId || "").trim();
+    const phone = req.body.phone ? normalizeBdPhone(req.body.phone) : null;
+
+    if (req.body.phone && !phone) return res.status(400).json({ message: "ফোন নম্বর সঠিক নয়" });
+
+    if (orderId) {
+      if (!mongoose.Types.ObjectId.isValid(orderId)) return res.status(400).json({ message: "Order ID সঠিক নয়" });
+      order = await Order.findOne({ _id: orderId, "items.productId": product._id }).select("status").lean();
+      if (!order) return res.status(400).json({ message: "এই Order এ এই product পাওয়া যায়নি" });
+    } else if (phone) {
+      order = await Order.findOne({
+        "deliveryInfo.phoneNumber": { $in: [phone, "+88" + phone, "88" + phone] },
+        "items.productId": product._id,
+        status: "delivered",
+      })
+        .sort({ createdAt: -1 })
+        .select("status")
+        .lean();
+    }
+
+    if (order && product.reviews.some((r) => r.order?.toString() === order._id.toString())) {
+      return res.status(400).json({ message: "এই order এর review আগেই দেওয়া আছে" });
+    }
+
+    let images = [];
+    if (req.files?.length) {
+      images = await uploadImage(req.files.slice(0, 3));
+    }
+
+    product.reviews.push({
+      name,
+      rating,
+      comment,
+      images,
+      source,
+      addedByAdmin: true,
+      order: order?._id,
+      verifiedPurchase: order?.status === "delivered",
+    });
+    recalcRating(product);
+    await product.save({ validateModifiedOnly: true }); // পুরনো product এ কোনো field না থাকলেও save হবে
+
+    res.status(201).json({
+      message: order?.status === "delivered" ? "Review যোগ হয়েছে (Verified purchase ✓)" : "Review যোগ হয়েছে",
+      verifiedPurchase: order?.status === "delivered",
+      rating: product.rating,
+      totalRatings: product.totalRatings,
+    });
+  } catch (error) {
+    console.error("Admin review error:", error);
+    res.status(500).json({ message: "Review যোগ করা যায়নি" });
+  }
+};
+
+// DELETE /api/products/:id/admin-reviews/:reviewId  (admin) — spam / ভুল review মুছে ফেলা
+export const deleteReviewByAdmin = async (req, res) => {
+  try {
+    const { id, reviewId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id) || !mongoose.Types.ObjectId.isValid(reviewId)) {
+      return res.status(404).json({ message: "Review not found" });
+    }
+    const product = await Product.findById(id);
+    if (!product) return res.status(404).json({ message: "Product not found" });
+
+    const before = product.reviews.length;
+    product.reviews = product.reviews.filter((r) => r._id.toString() !== reviewId);
+    if (product.reviews.length === before) return res.status(404).json({ message: "Review not found" });
+
+    recalcRating(product);
+    await product.save({ validateModifiedOnly: true }); // পুরনো product এ কোনো field না থাকলেও save হবে
+    res.json({ message: "Review মুছে ফেলা হয়েছে", rating: product.rating, totalRatings: product.totalRatings });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+
+// POST /api/products/upload-images (admin) — Edit form এ নতুন ছবি upload
+export const uploadProductImages = async (req, res) => {
+  try {
+    if (!req.files?.length) return res.status(400).json({ message: "ছবি দিন" });
+    const urls = await uploadImage(req.files.slice(0, 5));
+    res.json({ urls: Array.isArray(urls) ? urls : [urls] });
+  } catch (error) {
+    console.error("Image upload error:", error);
+    res.status(500).json({ message: "ছবি upload হয়নি" });
+  }
+};
+
+// GET /api/products/low-stock (admin) — যেগুলোর stock কম
+export const getLowStockProducts = async (req, res) => {
+  try {
+    const products = await Product.find({ status: "published" })
+      .select("title images stock variants lowStockThreshold category price")
+      .lean();
+    const rows = [];
+    for (const p of products) {
+      const th = thresholdOf(p);
+      if (p.variants?.length) {
+        p.variants
+          .filter((v) => v.stock <= th)
+          .forEach((v) => rows.push({ productId: p._id, title: p.title, image: p.images?.[0], variant: v.label, stock: v.stock, threshold: th, category: p.category }));
+      } else if ((p.stock || 0) <= th) {
+        rows.push({ productId: p._id, title: p.title, image: p.images?.[0], stock: p.stock || 0, threshold: th, category: p.category });
+      }
+    }
+    rows.sort((a, b) => a.stock - b.stock);
+    res.json(rows);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../api";
 import CategorySelect from "./CategorySelect";
 import FreeDeliveryToggle from "./FreeDeliveryToggle";
+import VariantEditor, { cleanVariants } from "./VariantEditor";
 const EditProductForm = () => {
 
 const { id } = useParams();
@@ -27,28 +28,31 @@ images:[],
 
 
 
-const handleImageUpload = (e) => {
+// ✅ নতুন ছবি সাথে সাথে Cloudinary তে upload হয়
+// (আগে browser এর অস্থায়ী blob: link save হতো — website এ ছবি ভেঙে যেত)
+const [uploading, setUploading] = useState(false);
+const handleImageUpload = async (e) => {
+  const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith("image/"));
+  e.target.value = "";
+  const existingImages = product.images || [];
+  const remainingSlots = 5 - existingImages.length;
 
-const files = Array.from(e.target.files);
+  if (remainingSlots <= 0) {
+    alert("Maximum 5 images allowed");
+    return;
+  }
 
-const existingImages = product.images || [];
-
-const remainingSlots = 5 - existingImages.length;
-
-if(remainingSlots <= 0){
-  alert("Maximum 5 images allowed");
-  return;
-}
-
-const selectedFiles = files.slice(0, remainingSlots);
-
-const urls = selectedFiles.map(file => URL.createObjectURL(file));
-
-setProduct({
-  ...product,
-  images:[...existingImages,...urls]
-});
-
+  setUploading(true);
+  try {
+    const fd = new FormData();
+    files.slice(0, remainingSlots).forEach((f) => fd.append("images", f));
+    const res = await api.post("/api/products/upload-images", fd);
+    setProduct((prev) => ({ ...prev, images: [...(prev.images || []), ...(res.data.urls || [])] }));
+  } catch (err) {
+    alert(err.response?.data?.message || "ছবি upload হয়নি");
+  } finally {
+    setUploading(false);
+  }
 };
 
 const removeImage = (index) => {
@@ -127,9 +131,33 @@ const handleSubmit = async (e) => {
 
   try {
 
+    // শুধু form এর field পাঠানো (reviews ইত্যাদি না)
+    const cleanV = cleanVariants(product.variants || []);
+    if ((product.variants || []).length !== cleanV.length) {
+      alert("প্রতিটা variant এর নাম আর দাম দিন, না হলে লাইনটা মুছে দিন");
+      return;
+    }
+    const payload = {
+      title: product.title,
+      price: product.price,
+      costPrice: product.costPrice,
+      oldprice: product.oldprice === "" ? null : product.oldprice,
+      brand: product.brand,
+      stock: product.stock,
+      category: product.category,
+      description: product.description,
+      specifications: product.specifications,
+      colors: product.colors,
+      images: product.images,
+      deliveryEnabled: product.deliveryEnabled,
+      variants: cleanV,
+      variantLabel: product.variantLabel || "Size",
+      lowStockThreshold: product.lowStockThreshold === "" || product.lowStockThreshold == null ? null : Number(product.lowStockThreshold),
+    };
+
     const res = await api.put(
       `/api/products/productsupdate/${id}`,
-      product
+      payload
     );
 
     console.log(res.data);
@@ -247,6 +275,30 @@ return(
       </div>
     </section>
 
+    {/* 🎛️ Variants + ⚠️ Low stock */}
+    <section className="mb-8 space-y-4">
+      <VariantEditor
+        variants={product.variants || []}
+        onChange={(variants) => setProduct((prev) => ({ ...prev, variants }))}
+        variantLabel={product.variantLabel || "Size"}
+        onLabelChange={(variantLabel) => setProduct((prev) => ({ ...prev, variantLabel }))}
+      />
+      {(product.variants || []).length > 0 && (
+        <p className="text-xs text-amber-600">Variant থাকলে উপরের Price ও Stock variant থেকে নিজে হিসাব হবে।</p>
+      )}
+      <div className="max-w-xs">
+        <label className="text-sm font-bold text-gray-700 ml-1 mb-2 block">Stock কত হলে alert দেবে</label>
+        <input
+          type="number"
+          min="0"
+          value={product.lowStockThreshold ?? ""}
+          onChange={(e) => setProduct((prev) => ({ ...prev, lowStockThreshold: e.target.value }))}
+          placeholder="খালি = ৫"
+          className="w-full px-4 py-3 bg-gray-50/50 border border-gray-200 rounded-2xl outline-none focus:border-indigo-500"
+        />
+      </div>
+    </section>
+
     {/* Delivery */}
     <section className="mb-8 max-w-md">
       <label className="text-sm font-bold text-gray-700 ml-1 mb-2 block">Delivery Charge</label>
@@ -308,9 +360,9 @@ return(
     {/* Upload Button - এটি সবসময় প্রথমে থাকবে */}
     <label className="aspect-square sm:w-28 sm:h-28 flex flex-col items-center justify-center bg-white border-2 border-dashed border-gray-200 rounded-2xl cursor-pointer hover:border-indigo-500 hover:bg-indigo-50/30 transition-all group">
       <div className="text-xl md:text-2xl text-gray-400 group-hover:scale-125 transition-transform">+</div>
-      <span className="text-[9px] md:text-[10px] font-bold text-gray-400 uppercase mt-1">Upload</span>
-      <input type="file" multiple
-      
+      <span className="text-[9px] md:text-[10px] font-bold text-gray-400 uppercase mt-1">{uploading ? "Uploading..." : "Upload"}</span>
+      <input type="file" multiple accept="image/jpeg,image/png,image/webp"
+      disabled={uploading}
       onChange={handleImageUpload} className="hidden" />
     </label>
 
