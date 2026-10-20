@@ -3,6 +3,7 @@ import Hero from "../components/Hero";
 import CategoryTiles from "../components/CategoryTiles";
 import CategoryProducts from "../components/CategoryProducts";
 import TrendingProducts from "../components/TrendingProducts";
+import FeaturedProducts from "../components/FeaturedProducts";
 import useCategories from "../hooks/useCategories";
 import useSeo from "../hooks/useSeo";
 
@@ -31,10 +32,12 @@ export default function Home() {
           // হোম: Banner → Category tiles → Trending → প্রতিটি ক্যাটাগরির ৪টা করে product
           <>
             <Hero />
+            {/* ⭐ Admin থেকে pin করা product — সবার আগে */}
+            <FeaturedProducts />
             <CategoryTiles />
             <TrendingProducts />
             {categories.map((c) => (
-              <CategoryProducts key={c.name} category={c.name} limit={4} compact />
+              <CategoryProducts key={c.name} category={c.name} limit={6} compact />
             ))}
           </>
         )}

@@ -202,10 +202,35 @@ const Checkout = () => {
   };
 
   // Cart বা জেলা বদলালে coupon আবার যাচাই (যেমন minimum এর নিচে চলে গেলে)
+  // ref শুধু effect এর ভেতরে বদলানো হয় (render এর সময় ref ছোঁয়া React এর নিয়মে নিষেধ)
   const couponCodeRef = useRef(null);
-  couponCodeRef.current = coupon?.code;
   useEffect(() => {
-    if (couponCodeRef.current) applyCoupon(couponCodeRef.current, { silent: true });
+    couponCodeRef.current = coupon?.code || null;
+  }, [coupon]);
+
+  useEffect(() => {
+    const code = couponCodeRef.current;
+    if (!code) return;
+    let cancelled = false;
+    // effect এর ভেতরে সরাসরি setState না করে, server এর উত্তর আসার পরে state বদলানো
+    api
+      .post("/api/coupons/validate", {
+        code,
+        items: cartItems.map((i) => ({ productId: i._id || i.id, quantity: i.quantity || 1, variantId: i.selectedVariant?._id })),
+        city: districtName || undefined,
+        phone: couponPhone(),
+      })
+      .then(({ data }) => {
+        if (!cancelled) setCoupon(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setCoupon(null);
+        setCouponError(err.response?.data?.message || "Coupon আর চলছে না");
+      });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsTotal, districtName]);
 
@@ -235,7 +260,7 @@ const Checkout = () => {
       api.post("/api/abandoned-carts", payload).catch(() => {});
     }, 2000);
     return () => clearTimeout(t);
-  }, [formData.phone, formData.fullName, selectedAddress, districtName, cartItems]);
+    }, [formData.phone, formData.fullName, selectedAddress, districtName, cartItems, user?._id, user?.email]);
 
   // ---------- Handlers ----------
   const handleChange = (e) => {

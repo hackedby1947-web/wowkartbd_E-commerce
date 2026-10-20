@@ -25,7 +25,7 @@ const pickEditable = (body) => {
 // ---------- Performance helpers ----------
 // Product card এ যা লাগে শুধু সেটুকু — reviews, description, costPrice পাঠানো হবে না
 const CARD_FIELDS =
-  "title price oldprice inStock stock discount brand rating totalRatings totalSold category deliveryEnabled images colors status createdAt variants._id variants.label variants.price variants.oldprice variants.stock";
+  "title price oldprice inStock stock discount brand rating totalRatings totalSold category deliveryEnabled images colors status createdAt variants._id variants.label variants.price variants.oldprice variants.stock featuredAt";
 
 // Public data browser এ ১ মিনিট cache, তারপর ৫ মিনিট পর্যন্ত পুরনোটা দেখিয়ে background এ নতুন আনবে
 const setPublicCache = (res, seconds = 60) =>
@@ -86,7 +86,7 @@ export const getCategories = async (req, res) => {
 export const getProducts = async (req, res) => {
   try {
     // ১. কুয়েরি থেকে সার্চ ভ্যালু নিন
-    const { search, status, category, limit, lite } = req.query;
+    const { search, status, category, limit, lite, featured } = req.query;
     // 🔒 Admin না হলে সবসময় হালকা data + শুধু published (costPrice, unpublished/deleted product বাইরে যাবে না)
     const isAdmin = Boolean(req.admin);
     const isLite = lite === "true" || !isAdmin;
@@ -119,11 +119,19 @@ export const getProducts = async (req, res) => {
    
     const max = Number(limit) > 0 ? Math.min(Number(limit), 200) : 0; // limit না দিলে সব আসবে
 
+    // ⭐ শুধু featured (home এর উপরের section)
+    if (featured === "true") filter.featuredAt = { $ne: null };
+
     // ⚡ lite=true: শুধু card এর field, reviews/populate ছাড়া, lean() → অনেক দ্রুত ও ছোট response
+    // ⭐ featured আগে → admin এর সাজানো ক্রম → নতুনগুলো
+    // (সাজানোর পরে নতুন product যোগ করলে সেটা category র শুরুতে আসে, admin চাইলে আবার সাজাতে পারে)
     if (isLite) {
+      const sort = category && featured !== "true"
+        ? { featuredAt: -1, sortOrder: 1, createdAt: -1 }
+        : { featuredAt: -1, createdAt: -1 };
       const products = await Product.find(filter)
-        .select(CARD_FIELDS)
-        .sort("-createdAt")
+        .select(CARD_FIELDS + " sortOrder")
+        .sort(sort)
         .limit(max)
         .lean();
       setPublicCache(res);
@@ -889,5 +897,49 @@ export const getLowStockProducts = async (req, res) => {
     res.json(rows);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+
+// ⭐ PATCH /api/products/feature/:productId (admin) — { featured: true/false }
+export const setProductFeatured = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.productId)) return res.status(404).json({ message: "Product not found" });
+    const featured = Boolean(req.body.featured);
+    const product = await Product.findByIdAndUpdate(
+      req.params.productId,
+      { $set: { featuredAt: featured ? new Date() : null } },
+      { returnDocument: "after" }
+    ).select("title featuredAt");
+    if (!product) return res.status(404).json({ message: "Product not found" });
+    res.json({ success: true, featuredAt: product.featuredAt });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+
+// 🔢 PUT /api/products/reorder (admin) — { category, ids: [প্রথম, দ্বিতীয়, ...] }
+export const reorderProducts = async (req, res) => {
+  try {
+    const { category } = req.body;
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.filter((id) => mongoose.Types.ObjectId.isValid(id)) : [];
+    if (!category || !ids.length) return res.status(400).json({ message: "Category আর product এর ক্রম দিন" });
+    if (ids.length > 500) return res.status(400).json({ message: "অনেক বেশি product" });
+
+    // শুধু এই category র product গুলোই বদলানো যাবে
+    const rx = new RegExp(`^${escapeRegex(String(category).trim())}$`, "i");
+    const owned = await Product.find({ _id: { $in: ids }, category: rx }).select("_id").lean();
+    const ok = new Set(owned.map((p) => String(p._id)));
+
+    const ops = ids
+      .filter((id) => ok.has(String(id)))
+      .map((id, i) => ({ updateOne: { filter: { _id: id }, update: { $set: { sortOrder: i + 1 } } } }));
+    if (ops.length) await Product.bulkWrite(ops);
+
+    res.json({ success: true, updated: ops.length });
+  } catch (error) {
+    console.error("Reorder error:", error);
+    res.status(500).json({ message: "সাজানো save হয়নি" });
   }
 };

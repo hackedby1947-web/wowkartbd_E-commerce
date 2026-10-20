@@ -1,14 +1,13 @@
 import SSLCommerzPayment from 'sslcommerz-lts';
 import Order from '../models/Order.js';
 import dotenv from 'dotenv'; // এটি যোগ করুন
-dotenv.config();
+// .env আগেই config/env.js এ load হয়েছে
 // .env থেকে ডাটা নেওয়া
 const store_id = process.env.STORE_ID;
 const store_passwd = process.env.STORE_PASSWORD;
 const is_live = process.env.IS_LIVE === 'true';
 const BASE_URL = process.env.BASE_URL; // সার্ভার ইউআরএল
 const FRONTEND_URL = process.env.FRONTEND_URL; // রিঅ্যাক্ট অ্যাপ ইউআরএল
-console.log("Checking Store ID:", store_id);
 export const initPayment = async (req, res) => {
     try {
         const { orderId } = req.params;

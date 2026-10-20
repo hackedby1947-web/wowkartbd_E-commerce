@@ -2,7 +2,7 @@ import express from "express"
 import { requestStock, getStockRequests } from "../controllers/stockRequestController.js";
 import { getProducts, getCategories, getDeliveryFlags, createProduct, updateProduct, updateProductStock, getTrendingProducts, 
   updateProductStatus, getProductById, getPublicProductById, addProductReview, getMyReviews,
-  getProductReviewsAdmin, addReviewByAdmin, deleteReviewByAdmin, uploadProductImages, getLowStockProducts } from "../controllers/productController.js"
+  getProductReviewsAdmin, addReviewByAdmin, deleteReviewByAdmin, uploadProductImages, getLowStockProducts, setProductFeatured, reorderProducts } from "../controllers/productController.js"
 import upload from "../middleware/upload.js";
 import protect from "../middleware/authMiddleware.js";
 import { protectAdmin, optionalAdmin } from "../middleware/adminMidleware.js";
@@ -68,6 +68,10 @@ router.get("/my-reviews", protect, getMyReviews);
 
 // 📦 Admin: stock কম এমন product
 router.get("/low-stock", protectAdmin, getLowStockProducts);
+// ⭐ Admin: home এর উপরে দেখানো চালু/বন্ধ
+router.patch("/feature/:productId", protectAdmin, setProductFeatured);
+// 🔢 Admin: category র ভেতরে product এর ক্রম
+router.put("/reorder", protectAdmin, reorderProducts);
 // 🖼️ Admin: Edit form এ নতুন ছবি upload
 router.post("/upload-images", protectAdmin, (req, res, next) => upload.array("images", 5)(req, res, next), uploadProductImages);
 

@@ -8,6 +8,7 @@ import { sendOrderSms } from "../services/sms.js";
 import { evaluateCoupon, reserveCoupon, releaseCoupon } from "../services/coupon.js";
 import { deductItemStock, checkLowStock } from "../services/inventory.js";
 import { notifyNewOrder } from "../services/notify.js";
+import { checkCourier, autoCheckCourier, getCachedCourierChecks, courierCheckEnabled, getRawCourierCheck } from "../services/courierCheck.js";
 import AbandonedCart from "../models/AbandonedCart.js";
 
 // Facebook cookie গুলো সঠিক format এ আছে কিনা (fb.1.<time>.<id>)
@@ -324,6 +325,7 @@ export const createOrder = async (req, res) => {
     // ⚠️ Stock কম হলে admin কে জানানো, 🔔 নতুন order এর খবর, 🛒 abandoned cart "converted"
     checkLowStock(orderItems.map((i) => i.productId));
     notifyNewOrder(newOrder);
+    autoCheckCourier(phone); // 🚚 সব courier এর history (FraudBD) — চালু থাকলে
     AbandonedCart.updateMany(
       { phone, status: { $in: ["new", "called"] } },
       { $set: { status: "converted", convertedOrder: newOrder._id } }
@@ -977,9 +979,56 @@ export const getCustomerHistory = async (req, res) => {
       out[key] = { ...h, level, reasons, successRate: finished ? Math.round((h.delivered / finished) * 100) : null };
     }
 
+    // 🚚 সব courier এর history (FraudBD cache থেকে — নতুন credit খরচ হয় না)
+    const enabled = courierCheckEnabled();
+    const cached = enabled ? await getCachedCourierChecks(list) : {};
+    const RANK = { new: 0, good: 1, medium: 2, high: 3 };
+    for (const p of list) {
+      const own = out[p] || { total: 0, delivered: 0, returned: 0, cancelled: 0, open: 0, recent: 0, level: "new", reasons: [], successRate: null };
+      const c = cached[p];
+      if (c) {
+        own.courier = { total: c.total, success: c.success, cancel: c.cancel, successRate: c.successRate, level: c.level, reasons: c.reasons, couriers: c.couriers, reportCount: c.reportCount || 0, checkedAt: c.checkedAt };
+        // দুটোর মধ্যে বেশি ঝুঁকিরটা ধরা (নিজের site এ নতুন কিন্তু courier এ খারাপ হলে সতর্ক)
+        if (RANK[c.level] > RANK[own.level] && c.level !== "good") {
+          own.level = c.level;
+          own.reasons = [...own.reasons, ...c.reasons];
+        } else if (own.level === "new" && c.level === "good") {
+          own.level = "good";
+        }
+      }
+      own.courierEnabled = enabled;
+      out[p] = own;
+    }
+
     res.json(out);
   } catch (error) {
     console.error("Customer history error:", error);
     res.status(500).json({ message: "Server error" });
   }
+};
+
+
+// 🚚 GET /api/orders/courier-check?phone=017..&refresh=1 (admin) — সব courier এর history (FraudBD)
+export const courierCheck = async (req, res) => {
+  try {
+    if (!courierCheckEnabled()) {
+      return res.status(503).json({ message: "Courier check চালু নেই (Steadfast key বা FRAUDBD_API_KEY দিন)" });
+    }
+    const phone = normalizePhone(req.query.phone);
+    if (!phone) return res.status(400).json({ message: "সঠিক নম্বর দিন" });
+
+    const data = await checkCourier(phone, { refresh: req.query.refresh === "1" });
+    res.json(data);
+  } catch (error) {
+    console.error("Courier check error:", error.message);
+    res.status(error.statusCode || 500).json({ message: error.message || "Courier check হয়নি" });
+  }
+};
+
+
+// 🔍 GET /api/orders/courier-check/raw?phone= (admin) — Steadfast এর আসল উত্তর (field ঠিক পড়া হচ্ছে কিনা দেখতে)
+export const courierCheckRaw = async (req, res) => {
+  const doc = await getRawCourierCheck(req.query.phone);
+  if (!doc) return res.status(404).json({ message: "এই নম্বর এখনো check হয়নি" });
+  res.json(doc);
 };

@@ -27,7 +27,7 @@ const SUPPORT_PHONE = "+8801304895262";
 
 const MENU_LINKS = [
   { to: "/", label: "Home" },
-  { to: "/trendingproducts", label: "Products" },
+  { to: "/products", label: "Products" },
   { to: "/categories", label: "All Categories" },
   { to: "/track-order", label: "Track Order" },
   { to: "/wishlist", label: "Wishlist ❤️" },
@@ -232,7 +232,7 @@ export default function Navbar() {
 
       {/* ---------- MOBILE DRAWER ---------- */}
       {menuOpen && (
-        <div className="fixed inset-0 z-[60] md:hidden">
+        <div className="fixed inset-0 z-60 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
           <aside className="absolute left-0 top-0 h-full w-64 bg-[#FBF4EC] p-5 shadow-xl font-nova">
             <div className="flex items-center justify-between mb-6">

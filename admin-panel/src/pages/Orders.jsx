@@ -8,6 +8,7 @@ import ShippedOrders from "../components/orders/ShippedOrders";
 import DeliveredOrders from "../components/orders/DeliveredOrders";
 import CancelledOrders from "../components/orders/CancelledOrders";
 import api from "../api";
+import ExportOrders from "../components/orders/ExportOrders";
 
 
 
@@ -144,9 +145,8 @@ useEffect(() => {
           <p className="text-sm text-gray-500 mt-1">Track and manage your customer orders efficiently </p>
         </div>
         <div className="flex items-center gap-3 ml-auto">
-          <button className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-gray-700 hover:bg-gray-50 shadow-sm transition-all">
-            <Download size={18} /> Export
-          </button>
+          {/* 📥 আগে এই বোতাম কিছু করত না — এখন CSV download */}
+          <ExportOrders />
           <button className="flex items-center gap-2 px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 shadow-md shadow-indigo-200 transition-all">
             <Plus size={18} /> New Order
           </button>

@@ -7,7 +7,7 @@ import toast from "react-hot-toast";
 import api from "../../api";
 import CustomerRiskBadge from "./CustomerRiskBadge";
 import MetaTrackingInfo from "./MetaTrackingInfo";
-import { printInvoices } from "../../utils/printInvoice";
+import OrderActions from "./OrderActions";
 
 const AllOrders = ({ searchTerm,  }) => {
   const [openMenu, setOpenMenu] = useState(null);
@@ -687,15 +687,7 @@ const sendToSteadfast = async (orderId) => {
                 </div>
               </div>
             </div>
-            <div className="mt-4 flex justify-end">
-              <button
-                type="button"
-                onClick={() => printInvoices(order)}
-                className="px-4 py-2 rounded-xl bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900"
-              >
-                🧾 Invoice Print
-              </button>
-            </div>
+            <OrderActions order={order} />
             <MetaTrackingInfo order={order} />
           </div>
         </div>

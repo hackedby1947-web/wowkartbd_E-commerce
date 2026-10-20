@@ -29,7 +29,7 @@ export default function BottomNav() {
           <span>Home</span>
         </Link>
 
-        <Link to="/trendingproducts" className={itemClass(pathname === "/trendingproducts")}>
+        <Link to="/products" className={itemClass(pathname === "/products" || pathname === "/trendingproducts")}>
           <LayoutGrid size={20} />
           <span>Products</span>
         </Link>

@@ -166,12 +166,20 @@ totalStockRequests: {
   lowStockThreshold: { type: Number, min: 0 },
   lowStockNotifiedAt: { type: Date },
 
+  // ⭐ Home page এর একদম উপরে দেখানো (admin থেকে) — যেটা পরে pin করা হয় সেটা আগে
+  featuredAt: { type: Date, default: null },
+
+  // 🔢 Category র ভেতরে কোনটা আগে (admin এর "Product সাজান" থেকে) — ছোট সংখ্যা আগে
+  sortOrder: { type: Number, default: null },
+
 
 
 }, { timestamps: true })
 
 // ⚡ Index — product list, category, trending query দ্রুত হবে
 productSchema.index({ status: 1, createdAt: -1 });
+productSchema.index({ status: 1, featuredAt: -1, createdAt: -1 });
+productSchema.index({ status: 1, category: 1, sortOrder: 1, createdAt: -1 });
 productSchema.index({ status: 1, category: 1, createdAt: -1 });
 productSchema.index({ status: 1, totalSold: -1 });
 productSchema.index({ "reviews.user": 1 });

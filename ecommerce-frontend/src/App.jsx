@@ -17,7 +17,7 @@ const Home               = lazy(() => import("./pages/Home"));
 const ProductDetails     = lazy(() => import("./pages/ProductDetails"));
 const Cart               = lazy(() => import("./pages/Cart"));
 const Categories         = lazy(() => import("./components/Categories"));
-const TrendingProducts   = lazy(() => import("./components/TrendingProducts"));
+const AllProducts        = lazy(() => import("./pages/AllProducts"));
 const Profile            = lazy(() => import("./components/Profile"));
 const Login              = lazy(() => import("./pages/Login"));
 const Register           = lazy(() => import("./pages/Register"));
@@ -111,7 +111,9 @@ function App() {
                   {/* Public Routes */}
                   <Route path="/"                        element={<Home />} />
                   <Route path="/categories"              element={<Categories />} />
-                  <Route path="/trendingproducts"        element={<TrendingProducts />} />
+                  {/* 🛍️ সব product (আগের /trendingproducts link ও কাজ করবে) */}
+                  <Route path="/products"                element={<AllProducts />} />
+                  <Route path="/trendingproducts"        element={<AllProducts />} />
                   <Route path="/product/:id"             element={<ProductDetails />} />
                   <Route path="/checkout"                    element={<Checkout />} />
                   <Route path="/cart"                    element={<Cart />} />

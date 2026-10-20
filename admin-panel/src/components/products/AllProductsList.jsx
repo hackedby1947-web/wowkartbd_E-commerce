@@ -4,6 +4,7 @@ import { MoreHorizontal, Loader2 } from "lucide-react";
 import useDropdown from "../../hooks/useDropdown"
 import { useNavigate } from "react-router-dom";
 import api from "../../api";
+import FeatureStar from "./FeatureStar";
 
 const AllProductsList = () => {
 
@@ -165,6 +166,14 @@ className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
 <td className="py-4 px-4">
 
 <div className="flex items-center gap-3">
+
+{/* ⭐ Home এর উপরে দেখানো */}
+<FeatureStar
+  product={item}
+  onChange={(featuredAt) =>
+    setProducts((prev) => prev.map((p) => (p._id === item._id ? { ...p, featuredAt } : p)))
+  }
+/>
 
 <img
 src={item.images?.[0]}

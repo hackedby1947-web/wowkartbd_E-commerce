@@ -2,7 +2,7 @@ import axios from "axios";
 import dotenv from "dotenv";
 import Order from "../models/Order.js";
 
-dotenv.config();
+// .env আগেই config/env.js এ load হয়েছে
 
 const config = {
   baseURL: process.env.BKASH_BASE_URL,

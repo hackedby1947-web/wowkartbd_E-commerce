@@ -1,9 +1,10 @@
 import express from "express";
-import { createOrder, getOrders, updateOrderStatus, getOrderStats, getMyOrders , sendToSteadfast, getOrderById, trackOrder, getCustomerHistory } from "../controllers/orderController.js";
+import { createOrder, getOrders, updateOrderStatus, getOrderStats, getMyOrders , sendToSteadfast, getOrderById, trackOrder, getCustomerHistory, courierCheck, courierCheckRaw } from "../controllers/orderController.js";
 import { protect } from "../middleware/authMiddleware.js"; // login required middleware
 import { protectAdmin, optionalAuth } from "../middleware/adminMidleware.js";
 import { orderLimiter, trackLimiter } from "../middleware/rateLimit.js";
 import { steadfastWebhook } from "../controllers/steadfastController.js";
+import { exportOrders } from "../controllers/exportController.js";
 
 const router = express.Router();
 
@@ -15,7 +16,10 @@ router.post("/track", trackLimiter, trackOrder); // 📦 Order ID + ফোন �
 // 🔒 Admin only — আগে যে কেউ API call করে status বদলাতে পারত (আর এখন তাতে Meta তে ভুয়া Purchase যেত)
 router.get("/", protectAdmin, getOrders);
 router.get("/stats", protectAdmin, getOrderStats);
+router.get("/export", protectAdmin, exportOrders); // 📥 CSV (order / Facebook audience)
 router.get("/customer-history", protectAdmin, getCustomerHistory); // 🚩 fake order চেনা
+router.get("/courier-check/raw", protectAdmin, courierCheckRaw);
+router.get("/courier-check", protectAdmin, courierCheck); // 🚚 courier history (Steadfast ফ্রি / FraudBD)
 router.put("/:id/status", protectAdmin, updateOrderStatus);
 router.post("/send-to-steadfast/:id", protectAdmin, sendToSteadfast);
 

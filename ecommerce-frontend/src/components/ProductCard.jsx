@@ -90,7 +90,7 @@ export default function ProductCard({ prod, isPopular = false }) {
 
           {/* Free Delivery: admin এ product এ Free Delivery চালু থাকলে (deliveryEnabled === false) ছবির নিচে দেখায় */}
           {prod.deliveryEnabled === false && (
-            <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 py-1.5 bg-gradient-to-r from-emerald-600 to-green-500 text-white shadow-[0_-4px_10px_rgba(0,0,0,0.12)]">
+            <div className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 py-1.5 bg-linear-to-r from-emerald-600 to-green-500 text-white shadow-[0_-4px_10px_rgba(0,0,0,0.12)]">
               <Truck size={14} strokeWidth={2.4} />
               <span className="text-[11px] font-extrabold uppercase tracking-wider">Free Delivery</span>
             </div>

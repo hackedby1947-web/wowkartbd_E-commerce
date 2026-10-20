@@ -50,6 +50,7 @@ import Coupons from "../pages/Coupons";
 import LowStock from "../pages/LowStock";
 import AbandonedCarts from "../pages/AbandonedCarts";
 import Reports from "../pages/Reports";
+import ProductOrder from "../pages/ProductOrder";
 
 export const router = createBrowserRouter([
   {
@@ -86,6 +87,7 @@ export const router = createBrowserRouter([
       { path: "lowstock", element: <LowStock /> },
       { path: "abandoned", element: <AbandonedCarts /> },
       { path: "reports", element: <Reports /> },
+      { path: "productorder", element: <ProductOrder /> },
       { path: "shop", element: <Analytics /> },
 
 

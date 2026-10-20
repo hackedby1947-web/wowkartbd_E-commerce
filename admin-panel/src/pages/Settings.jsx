@@ -141,20 +141,20 @@ const Settings = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div className="space-y-2">
                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Full Name</label>
-                        <input type="text" defaultValue="Md Robiul Islam" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
+                        <input type="text" defaultValue="Kamrul Islam Asim" className="w-full px-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
                       </div>
                       <div className="space-y-2">
                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Official Email</label>
                         <div className="relative">
                           <Mail size={16} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" />
-                          <input type="email" defaultValue="admin@royalsaree.com" className="w-full pl-12 pr-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
+                          <input type="email" defaultValue="admin@wowkartbd.com" className="w-full pl-12 pr-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
                         </div>
                       </div>
                       <div className="space-y-2">
                         <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Phone Number</label>
                         <div className="relative">
                           <Phone size={16} className="absolute left-5 top-1/2 -translate-y-1/2 text-gray-400" />
-                          <input type="text" defaultValue="+880 1XXX XXXXXX" className="w-full pl-12 pr-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
+                          <input type="text" defaultValue="+8801304895262" className="w-full pl-12 pr-5 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-500/20 outline-none font-bold text-gray-700 transition-all" />
                         </div>
                       </div>
                       <div className="space-y-2">

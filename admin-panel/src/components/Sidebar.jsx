@@ -8,7 +8,7 @@ import {
   Landmark, BarChart2, Megaphone, Tag, Store, 
   Smartphone, ShoppingBag, Settings, ChevronDown, PanelLeftClose, 
   User, Tickets, Truck,
-  MessageCircleCheck, Star, TicketPercent, PackageX, ShoppingBasket, LineChart
+  MessageCircleCheck, Star, TicketPercent, PackageX, ShoppingBasket, LineChart, ArrowUpDown
 } from 'lucide-react';
 import api from "../api";
 
@@ -66,6 +66,7 @@ useEffect(() => {
     { name: 'Home', icon: Home, key: 'home' },
     { name: 'Orders', icon: ShoppingCart, key: 'orders', badge: pendingCount },
     { name: 'Products', icon: Package, key: 'products' },
+    { name: 'Product সাজান', icon: ArrowUpDown, key: 'productorder' },
     { name: 'Customers', icon: Users, key: 'customers' },
     { name: 'Stock Request', icon: FileText, key: 'stockrequest' },
     { name: 'Low Stock', icon: PackageX, key: 'lowstock' },
@@ -73,8 +74,8 @@ useEffect(() => {
     { name: 'Sales Report', icon: LineChart, key: 'reports' },
     { name: 'Reviews', icon: Star, key: 'reviews' },
     { name: 'Coupons', icon: TicketPercent, key: 'coupons' },
-    { name: 'Finances', icon: Landmark, key: 'finances' },
-    { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
+    // { name: 'Finances', icon: Landmark, key: 'finances' },
+    // { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
     { name: 'Marketing', icon: Megaphone, key: 'marketing', hasSubmenu: true },
     { name: 'Total Users', icon: User, key: 'totalusers' },
   ];
