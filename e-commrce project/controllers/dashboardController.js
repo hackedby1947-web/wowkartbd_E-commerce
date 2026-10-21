@@ -107,7 +107,7 @@ const TZ = "Asia/Dhaka";
 const DAY = 24 * 60 * 60 * 1000;
 
 const normPhone = (raw) => {
-  let d = String(raw || "").replace(/\D/g, "");
+  let d = String(raw || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (d.startsWith("88")) d = d.slice(2);
   return /^01[3-9]\d{8}$/.test(d) ? d : null;
 };

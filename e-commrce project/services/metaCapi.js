@@ -21,7 +21,7 @@ const sha256 = (v) =>
 
 // 01712345678 / +8801712345678 / 8801712345678 → 8801712345678
 export const normalizeBdPhone = (raw) => {
-  let d = String(raw || "").replace(/\D/g, "");
+  let d = String(raw || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (!d) return null;
   if (d.startsWith("00")) d = d.slice(2);
   if (d.startsWith("0") && d.length === 11) d = "88" + d;

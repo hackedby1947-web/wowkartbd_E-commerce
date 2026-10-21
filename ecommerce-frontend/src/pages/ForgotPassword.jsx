@@ -4,6 +4,7 @@ import { Phone, KeyRound, Lock, Eye, EyeOff, Loader2 } from "lucide-react";
 import toast from "react-hot-toast";
 import api from "../api";
 import useSeo from "../hooks/useSeo";
+import { cleanPhone } from "../utils/phone";
 
 const MOBILE_REGEX = /^01[3-9]\d{8}$/;
 
@@ -92,7 +93,7 @@ export default function ForgotPassword() {
               <Phone size={18} className="text-gray-400" />
               <input
                 value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
+                onChange={(e) => setMobile(cleanPhone(e.target.value))}
                 inputMode="tel"
                 autoComplete="tel"
                 placeholder="01XXXXXXXXX"

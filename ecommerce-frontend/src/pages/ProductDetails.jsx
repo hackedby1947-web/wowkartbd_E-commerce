@@ -73,7 +73,7 @@ export default function ProductDetails() {
   // নতুন product খুললে প্রথম ছবি/রঙ select হবে (placeholder → full data তে আবার reset হবে না)
   React.useEffect(() => {
     if (product) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+      /* eslint-disable react-hooks/set-state-in-effect -- নতুন product খুললে বাছাই reset করা ইচ্ছাকৃত */
       setSelectedImage(product.images?.[0]);
       setSelectedColor(product.colors?.[0]);
       // প্রথম যে size/variant stock এ আছে সেটা বাছাই
@@ -82,6 +82,7 @@ export default function ProductDetails() {
       setQuantity(1);
       setClicked(false);
       setHasRelated(null);
+      /* eslint-enable react-hooks/set-state-in-effect */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?._id]);

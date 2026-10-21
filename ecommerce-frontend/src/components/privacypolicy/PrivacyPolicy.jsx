@@ -1,7 +1,7 @@
 import React from "react";
 
 const PrivacyPolicy = () => {
-  const lastUpdated = "October 15, 2026";
+  const lastUpdated = "October 21, 2026";
 
   return (
     <div className="bg-[#FBF4EC] min-h-screen py-12 px-4 sm:px-6 lg:px-8">
@@ -48,6 +48,14 @@ const PrivacyPolicy = () => {
                 <strong>Cookies:</strong> We use cookies to track activity and hold
                 certain information to enhance your experience.
               </li>
+              <li>
+                <strong>Checkout Information:</strong> If you enter your name and phone
+                number on the checkout page but do not complete the order, we may save
+                this information along with the products in your cart, so that we can
+                contact you to help complete your order. <em>(চেকআউটে নাম ও ফোন নম্বর
+                দিয়ে অর্ডার শেষ না করলে, অর্ডার সম্পন্ন করতে সাহায্যের জন্য আমরা আপনার সাথে
+                যোগাযোগ করতে পারি।)</em>
+              </li>
             </ul>
           </section>
 
@@ -63,6 +71,9 @@ const PrivacyPolicy = () => {
               <li>To provide customer support.</li>
               <li>To notify you about changes to our services or special offers.</li>
               <li>To monitor the usage of our website and prevent technical issues.</li>
+              <li>To send order updates by SMS (order received, confirmed, delivered).</li>
+              <li>To prevent fake orders, we may check a phone number&apos;s delivery history with our courier partners.</li>
+              <li>To show relevant advertisements and measure their performance (see section 6).</li>
             </ul>
           </section>
 
@@ -87,6 +98,45 @@ const PrivacyPolicy = () => {
               delivery) to facilitate our service. These third parties have access
               to your Personal Data only to perform these tasks on our behalf and
               are obligated not to disclose it for any other purpose.
+            </p>
+            <p className="mt-3">
+              These include courier services (such as Steadfast), SMS providers,
+              payment services (such as bKash) and fraud-check services.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#022043] border-b-2 border-[#FC6701] pb-2 mb-4">
+              6. Advertising &amp; Analytics (Meta / Facebook, Google)
+            </h2>
+            <p className="mb-3">
+              We use the Meta Pixel, Meta Conversions API and Google Analytics to
+              understand how our website is used and to show our ads to people who may
+              be interested in our products.
+            </p>
+            <ul className="list-disc pl-6 space-y-2">
+              <li>
+                When you browse or place an order, information such as the products you
+                viewed or bought, order value, and your phone number, name, email and city
+                may be shared with Meta. Contact details are converted into a secure,
+                unreadable code (hashed) before they are sent.
+              </li>
+              <li>
+                We may upload our customer list (in hashed form) to Meta to show ads to
+                existing customers or to find people similar to them.
+              </li>
+              <li>
+                Meta and Google process this information under their own privacy policies.
+                You can manage your ad preferences in your Facebook/Instagram settings.
+              </li>
+              <li>
+                If you do not want your information to be used for advertising, contact us
+                and we will remove you from our advertising lists.
+              </li>
+            </ul>
+            <p className="mt-3 text-sm italic">
+              (আমরা Facebook ও Google এর মাধ্যমে বিজ্ঞাপন দেখাই। আপনার ফোন নম্বর, নাম ও অর্ডারের তথ্য
+              গোপন code আকারে Facebook এ পাঠানো হতে পারে। না চাইলে আমাদের জানান, আমরা মুছে দেব।)
             </p>
           </section>
 

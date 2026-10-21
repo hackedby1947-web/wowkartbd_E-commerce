@@ -24,7 +24,7 @@ const fmtDate = (d) =>
   d ? new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
 
 const normPhone = (raw) => {
-  let d = String(raw || "").replace(/\D/g, "");
+  let d = String(raw || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (d.startsWith("88")) d = d.slice(2);
   return /^01[3-9]\d{8}$/.test(d) ? d : null;
 };

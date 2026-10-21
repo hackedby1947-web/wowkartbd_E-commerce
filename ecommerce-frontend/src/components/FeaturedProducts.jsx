@@ -19,7 +19,7 @@ export default function FeaturedProducts() {
 
   return (
     <section className="max-w-7xl mx-auto px-4 pt-7 pb-2 font-nova">
-      <SectionTitle>Exclusive Products</SectionTitle>
+      <SectionTitle>⭐ বিশেষ পণ্য</SectionTitle>
       <ProductGrid>
         {products.map((prod) => (
           <ProductCard key={prod._id} prod={prod} />

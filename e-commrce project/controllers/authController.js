@@ -525,7 +525,7 @@ import crypto from "crypto";
 import { sendSms, smsEnabled } from "../services/sms.js";
 
 const normMobile = (raw) => {
-  let d = String(raw || "").replace(/\D/g, "");
+  let d = String(raw || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (d.startsWith("88")) d = d.slice(2);
   return /^01[3-9]\d{8}$/.test(d) ? d : null;
 };

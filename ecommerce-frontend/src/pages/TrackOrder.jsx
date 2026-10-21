@@ -4,6 +4,7 @@ import { PackageSearch, Check, X, Truck, ExternalLink, Loader2, RotateCcw } from
 import api from "../api";
 import { thumbImage } from "../utils/imageOptimizer";
 import { getMyOrders } from "../utils/myOrders";
+import { cleanPhone } from "../utils/phone";
 import useSeo from "../hooks/useSeo";
 
 const fmt = (d) =>
@@ -41,7 +42,7 @@ export default function TrackOrder() {
     setError("");
 
     const id = (override?.id ?? orderId).trim().replace(/^#/, "");
-    const ph = (override?.phone ?? phone).trim();
+    const ph = cleanPhone(override?.phone ?? phone);
     if (!id) return setError("Order ID দিন");
     if (!/^01[3-9]\d{8}$/.test(ph.replace(/\D/g, "").replace(/^88/, ""))) return setError("সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন");
 
@@ -59,6 +60,7 @@ export default function TrackOrder() {
 
   // Link এ id আর phone থাকলে সাথে সাথে খুঁজবে (যেমন Order success page থেকে)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- link এ id আর phone থাকলে একবার খোঁজা ইচ্ছাকৃত
     if (params.get("id") && params.get("phone")) search();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -97,7 +99,7 @@ export default function TrackOrder() {
               <input
                 id="track-phone"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(cleanPhone(e.target.value))}
                 placeholder="01XXXXXXXXX"
                 inputMode="tel"
                 autoComplete="tel"

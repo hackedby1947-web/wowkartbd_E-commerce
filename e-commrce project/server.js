@@ -44,7 +44,9 @@ assertSecrets()
 const app = express()
 
 // Render এর proxy এর পেছনে customer এর আসল IP পাওয়ার জন্য (Meta Conversions API তে লাগে)
-app.set("trust proxy", 1);
+// কয়টা proxy পার হয়ে request আসে: Render/aaPanel Nginx = 1, Cloudflare + Nginx = 2
+// ভুল হলে সব customer এর IP একই দেখায় → rate limit এ সবাই আটকে যায়
+app.set("trust proxy", Number(process.env.TRUST_PROXY ?? 1));
 
 // ⚡ Health check — UptimeRobot / cron-job.org দিয়ে প্রতি ১০ মিনিটে ping করলে
 // Render free server ঘুমাবে না (cold start এর ৩০-৬০ সেকেন্ড delay থাকবে না)
@@ -126,11 +128,12 @@ connectDB()
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:5174',
-  'https://www.wowkartbd.com', // এই নতুন ভার্সেল লিঙ্কটি দিন
+  'https://www.wowkartbd.com',
+  'https://wowkartbd.com',
   'https://admin.wowkartbd.com',
-  
-  
-
+  // ➕ নতুন domain (অন্য client বা নতুন subdomain) — .env এ কমা দিয়ে:
+  // CORS_ORIGINS=https://shopb.com,https://admin.shopb.com
+  ...String(process.env.CORS_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
 ];
 
 

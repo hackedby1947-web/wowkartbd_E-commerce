@@ -4,7 +4,7 @@ import Product from "../models/Product.js";
 import Order from "../models/Order.js";
 
 const normalizePhone = (raw) => {
-  let d = String(raw || "").replace(/\D/g, "");
+  let d = String(raw || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (d.startsWith("88")) d = d.slice(2);
   return /^01[3-9]\d{8}$/.test(d) ? d : null;
 };

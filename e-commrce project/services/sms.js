@@ -20,7 +20,7 @@ const shortId = (order) => String(order._id).slice(-8).toUpperCase();
 
 // 01712345678 → 8801712345678
 const toIntl = (phone) => {
-  let d = String(phone || "").replace(/\D/g, "");
+  let d = String(phone || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (d.startsWith("88")) d = d.slice(2);
   return /^01[3-9]\d{8}$/.test(d) ? "88" + d : null;
 };

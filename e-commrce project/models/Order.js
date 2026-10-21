@@ -47,6 +47,9 @@ const orderSchema = new mongoose.Schema(
       released: { type: Boolean, default: false }, // cancel/return এ ব্যবহার ফেরত দেওয়া হয়েছে
     },
 
+    // 🔁 একই অর্ডার দুইবার না হওয়ার চাবি (network গেলে customer আবার চাপলে)
+    clientKey: { type: String, index: { unique: true, sparse: true } },
+
     // 📱 কোন কোন SMS গেছে
     smsLog: [
       {

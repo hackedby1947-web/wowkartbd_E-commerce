@@ -9,6 +9,11 @@ const make = (windowMinutes, limit, message) =>
     standardHeaders: "draft-7",
     legacyHeaders: false,
     message: { message },
+    // কেউ আটকালে log এ দেখা যাবে — যদি সব customer একই IP দেখায়, TRUST_PROXY ঠিক করতে হবে
+    handler: (req, res, next, options) => {
+      console.warn(`⛔ Rate limit: ${req.method} ${req.originalUrl} ip=${req.ip}`);
+      res.status(options.statusCode).json(options.message);
+    },
   });
 
 // Admin login: ১৫ মিনিটে ৫ বার ভুল/চেষ্টা

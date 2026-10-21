@@ -7,6 +7,43 @@ import { useCart } from "../context/CartContext";
 import { AuthContext } from "../context/AuthContext";
 import { trackInitiateCheckout, getFbCookies, setPixelUser } from "../utils/metaPixel";
 import { cartKeyOf } from "../utils/cartKey";
+import { cleanPhone } from "../utils/phone";
+
+// 💾 Facebook/Instagram এর ভেতরের browser অন্য app এ গেলে page আবার load করে —
+// তখন checkout এর product আর লেখা তথ্য যেন হারিয়ে না যায়
+const SAVE_KEY = "wk_checkout";
+
+// 🔁 একই অর্ডারের চাবি — network গেলে আবার চাপলেও server বুঝবে এটা একই অর্ডার (দুইবার হবে না)
+const CHECKOUT_ID_KEY = "wk_checkout_id";
+const newId = () =>
+  (window.crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`).replace(/[^A-Za-z0-9]/g, "");
+const checkoutId = () => {
+  try {
+    let id = sessionStorage.getItem(CHECKOUT_ID_KEY);
+    if (!id) {
+      id = newId();
+      sessionStorage.setItem(CHECKOUT_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return newId();
+  }
+};
+// অর্ডারের তথ্য বদলালে চাবিও বদলায় (অন্য product/ঠিকানা দিলে নতুন অর্ডার)
+const shortHash = (str) => {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+};
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const loadSaved = () => {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SAVE_KEY) || "null");
+    return s && Date.now() - s.at < 6 * 60 * 60 * 1000 ? s : null;
+  } catch {
+    return null;
+  }
+};
 
 const MOBILE_REGEX = /^01[3-9]\d{8}$/;
 
@@ -37,22 +74,39 @@ const Checkout = () => {
   // ProductDetails (single) অথবা Cart (multiple) থেকে আসা data
   const singleProduct = location.state?.productDetails;
   const multipleProducts = location.state?.items;
-  const hasState = !!(singleProduct || (Array.isArray(multipleProducts) && multipleProducts.length > 0));
+  const [saved] = useState(loadSaved);
 
   const products = useMemo(() => {
     if (Array.isArray(multipleProducts) && multipleProducts.length > 0) return multipleProducts;
     if (singleProduct) return [singleProduct];
+    // page reload হলে আগের checkout থেকে
+    if (Array.isArray(saved?.items) && saved.items.length) return saved.items;
     return [];
-  }, [multipleProducts, singleProduct]);
+  }, [multipleProducts, singleProduct, saved]);
+  const hasState = products.length > 0;
 
   const [cartItems, setCartItems] = useState(products);
 
   // ---------- Form: নাম, ফোন, জেলা, পুরো ঠিকানা ----------
-  const [formData, setFormData] = useState({ fullName: "", phone: "", district: "", house: "" });
+  const [formData, setFormData] = useState(() => ({ fullName: "", phone: "", district: "", house: "", ...(saved?.form || {}) }));
   const [errors, setErrors] = useState({});
   const [districts, setDistricts] = useState([]);
   const [deliveryFees, setDeliveryFees] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [retrying, setRetrying] = useState(0); // network দুর্বল হলে কততম চেষ্টা
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
+
+  // 📶 ইন্টারনেট আছে কিনা
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
 
   // ---------- Saved address (login করা user এর) ----------
   const [savedAddresses, setSavedAddresses] = useState([]);
@@ -237,7 +291,7 @@ const Checkout = () => {
   // ---------- 🛒 Abandoned cart: সঠিক নম্বর লিখে অর্ডার না করলে admin call করতে পারবে ----------
   const lastSavedRef = useRef("");
   useEffect(() => {
-    const phone = (selectedAddress ? selectedAddress.phone : formData.phone)?.trim();
+    const phone = cleanPhone(selectedAddress ? selectedAddress.phone : formData.phone);
     if (!phone || !MOBILE_REGEX.test(phone) || !cartItems.length) return;
     const payload = {
       phone,
@@ -260,11 +314,22 @@ const Checkout = () => {
       api.post("/api/abandoned-carts", payload).catch(() => {});
     }, 2000);
     return () => clearTimeout(t);
-    }, [formData.phone, formData.fullName, selectedAddress, districtName, cartItems, user?._id, user?.email]);
+  }, [formData.phone, formData.fullName, selectedAddress, districtName, cartItems, user?._id, user?.email]);
+
+  // 💾 checkout এর product আর form এই tab এ মনে রাখা (reload হলে ফিরে আসে)
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SAVE_KEY, JSON.stringify({ items: cartItems, form: formData, at: Date.now() }));
+    } catch {
+      /* storage বন্ধ */
+    }
+  }, [cartItems, formData]);
 
   // ---------- Handlers ----------
   const handleChange = (e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    // ফোন: বাংলা সংখ্যা, +88, space সব ঠিক করে নেওয়া
+    const value = name === "phone" ? cleanPhone(e.target.value) : e.target.value;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
   };
@@ -294,7 +359,7 @@ const Checkout = () => {
     if (selectedAddress) {
       deliveryData = {
         fullName: selectedAddress.fullName || "",
-        phoneNumber: selectedAddress.phone || "",
+        phoneNumber: cleanPhone(selectedAddress.phone) || selectedAddress.phone || "",
         region: selectedAddress.division?.name || "",
         city: selectedAddress.district?.name || "",
         area: selectedAddress.upazila?.name || "",
@@ -324,7 +389,13 @@ const Checkout = () => {
       return;
     }
 
+    if (!navigator.onLine) {
+      toast.error("ইন্টারনেট সংযোগ নেই। সংযোগ ফিরলে আবার Confirm Order চাপুন — আপনার তথ্য রাখা আছে।", { duration: 5000 });
+      return;
+    }
+
     setSubmitting(true);
+    setRetrying(0);
     try {
       const orderData = {
         user: user ? user._id : "guest",
@@ -340,10 +411,35 @@ const Checkout = () => {
         email: user?.email || null,
         couponCode: coupon?.code || undefined,
       };
+      orderData.clientKey = `${checkoutId()}-${shortHash(
+        JSON.stringify({ i: orderData.items, d: orderData.deliveryInfo, c: orderData.couponCode })
+      )}`;
 
-      const { data } = await api.post("/api/orders", orderData);
+      // 📶 network দুর্বল হলে নিজে থেকে আরও ২ বার চেষ্টা (একই চাবি, তাই দুইবার অর্ডার হবে না)
+      let data;
+      let lastError;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          ({ data } = await api.post("/api/orders", orderData, { timeout: 25000 }));
+          break;
+        } catch (err) {
+          lastError = err;
+          if (err.response) break; // server উত্তর দিয়েছে (যেমন stock নেই) — আবার চেষ্টা করে লাভ নেই
+          if (attempt < 2) {
+            setRetrying(attempt + 1);
+            await sleep(2500 * (attempt + 1));
+          }
+        }
+      }
+      if (!data) throw lastError;
 
       setGlobalCartItems((prev) => prev.filter((item) => !(item.selected && item.inStock)));
+      try {
+        sessionStorage.removeItem(SAVE_KEY);
+        sessionStorage.removeItem(CHECKOUT_ID_KEY); // পরের অর্ডার নতুন চাবিতে
+      } catch {
+        /* ignore */
+      }
 
       toast.success("Order confirmed successfully! 🛍️", {
         duration: 2000,
@@ -357,11 +453,19 @@ const Checkout = () => {
         setCoupon(null);
         setCouponError(error.response.data.message);
       }
-      toast.error("অর্ডার ব্যর্থ হয়েছে: " + (error.response?.data?.message || "আবার চেষ্টা করুন"), {
-        duration: 4000,
-        style: { borderRadius: "12px", background: "#ef4444", color: "#fff" },
-      });
+      // server পর্যন্ত পৌঁছায়নি (network / সময় শেষ)
+      const networkProblem = !error.response;
+      toast.error(
+        networkProblem
+          ? "ইন্টারনেট সংযোগে সমস্যা। আপনার তথ্য রাখা আছে — নেটওয়ার্ক ঠিক হলে আবার Confirm Order চাপুন। একই অর্ডার দুইবার হবে না।"
+          : "অর্ডার ব্যর্থ হয়েছে: " + (error.response?.data?.message || "আবার চেষ্টা করুন"),
+        {
+          duration: networkProblem ? 7000 : 4000,
+          style: { borderRadius: "12px", background: "#ef4444", color: "#fff" },
+        }
+      );
       setSubmitting(false);
+      setRetrying(0);
     }
   };
 
@@ -470,7 +574,7 @@ const Checkout = () => {
                     name="phone"
                     type="tel"
                     inputMode="numeric"
-                    maxLength={11}
+                    maxLength={20}
                     autoComplete="tel"
                     placeholder="01XXXXXXXXX"
                     value={formData.phone}
@@ -710,12 +814,21 @@ const Checkout = () => {
               <span className="text-2xl font-bold text-orange-600">৳ {grandTotal}</span>
             </div>
 
+            {!online && (
+              <p className="mt-6 -mb-3 text-sm font-semibold text-red-600 bg-red-50 rounded-xl px-3 py-2 text-center">
+                📶 ইন্টারনেট সংযোগ নেই — সংযোগ ফিরলে অর্ডার করুন, আপনার তথ্য রাখা আছে
+              </p>
+            )}
             <button
               onClick={handleConfirmOrder}
               disabled={submitting}
               className="w-full bg-orange-500 hover:bg-orange-600 disabled:opacity-60 disabled:cursor-not-allowed text-white font-bold py-4 rounded-xl mt-6 transition-colors"
             >
-              {submitting ? "অর্ডার হচ্ছে..." : "Confirm Order"}
+              {submitting
+                ? retrying
+                  ? `নেটওয়ার্ক দুর্বল, আবার চেষ্টা হচ্ছে (${retrying}/2)...`
+                  : "অর্ডার হচ্ছে..."
+                : "Confirm Order"}
             </button>
           </div>
         </div>

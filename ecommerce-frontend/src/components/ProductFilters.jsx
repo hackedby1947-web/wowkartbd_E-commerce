@@ -90,12 +90,9 @@ export function useProductFilters(products = []) {
 // Filter এর ঘরগুলো (desktop এ ডান পাশে, mobile এ নিচ থেকে sheet)
 // ---------------------------------------------------------------------
 function FilterBody({ f, update, reset, activeCount, maxPrice }) {
+  // URL এর দাম বদলালে parent "key" বদলে এই অংশ নতুন করে বানায়, তাই এখানে sync লাগে না
   const [min, setMin] = useState(f.min ?? "");
   const [max, setMax] = useState(f.max ?? "");
-  useEffect(() => {
-    setMin(f.min ?? "");
-    setMax(f.max ?? "");
-  }, [f.min, f.max]);
 
   const applyPrice = () => {
     const a = min === "" ? null : Math.max(0, Number(min));
@@ -270,7 +267,7 @@ export function FilterToolbar({ state }) {
               </button>
             </div>
             <div className="overflow-y-auto px-5 py-4">
-              <FilterBody {...state} />
+              <FilterBody key={`${state.f.min}-${state.f.max}`} {...state} />
             </div>
             <div className="p-4 border-t border-[#F3E6DA]">
               <button
@@ -296,7 +293,7 @@ export function FilterSidebar({ state }) {
         <p className="flex items-center gap-2 text-base font-bold text-[#1B1B1B] mb-4">
           <SlidersHorizontal size={17} /> Filter
         </p>
-        <FilterBody {...state} />
+        <FilterBody key={`${state.f.min}-${state.f.max}`} {...state} />
       </div>
     </aside>
   );

@@ -18,7 +18,7 @@ const MAX_QTY = 20;        // একটা item সর্বোচ্চ কয�
 
 // 01712345678 / +8801712345678 / 01712-345678 → 01712345678 (ভুল হলে null)
 const normalizePhone = (raw) => {
-  let d = String(raw || "").replace(/\D/g, "");
+  let d = String(raw || "").replace(/[০-৯]/g, (c) => "০১২৩৪৫৬৭৮৯".indexOf(c)).replace(/\D/g, "");
   if (d.startsWith("88")) d = d.slice(2);
   return /^01[3-9]\d{8}$/.test(d) ? d : null;
 };
@@ -148,35 +148,51 @@ const safeFbCookie = (v) => (typeof v === "string" && /^fb\.\d\.\d+\.[\w-]+$/.te
 // };
 
 export const createOrder = async (req, res) => {
+  // ❗ order কেন বাতিল হলো — server log এ থাকে (ফোনের শেষ ৩ সংখ্যা ছাড়া বাকিটা লুকানো)
+  const reject = (code, body) => {
+    const ph = String(req.body?.deliveryInfo?.phoneNumber || "").replace(/.(?=.{3})/g, "*");
+    console.warn(`🚫 Order rejected (${code}): ${body.message} · phone=${ph} · ua=${String(req.get("user-agent") || "").slice(0, 80)}`);
+    return res.status(code).json(body);
+  };
   try {
     const { user, items, deliveryInfo: rawInfo, fbp, fbc, eventSourceUrl, email, couponCode } = req.body;
+
+    // 🔁 network সমস্যায় customer আবার চাপলে — আগেই হয়ে যাওয়া অর্ডারটাই ফেরত (দুইবার অর্ডার হবে না)
+    const clientKey = typeof req.body.clientKey === "string" && /^[A-Za-z0-9_-]{10,80}$/.test(req.body.clientKey) ? req.body.clientKey : undefined;
+    if (clientKey) {
+      const existing = await Order.findOne({ clientKey }).lean();
+      if (existing) {
+        console.log(`🔁 Same order retried (${clientKey.slice(0, 8)}…) — আগের অর্ডার ফেরত`);
+        return res.status(200).json({ message: "Order confirmed", order: existing, repeated: true });
+      }
+    }
 
     // 🔒 কার order — body থেকে না, login token থেকে।
     // আগে body তে অন্য কারো user id দিলে order তার "My Orders" এ চলে যেত।
     if (user && user !== "guest" && !req.user) {
       // logged-in customer এর token এর মেয়াদ শেষ → 401 দিলে website নিজে token refresh করে আবার পাঠায়
-      return res.status(401).json({ message: "Session expired, please try again" });
+      return reject(401, { message: "Session expired, please try again" });
     }
     const orderUser = req.user?.id || "guest";
 
     // 🔒 Items check
     if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ message: "No items in order" });
+      return reject(400, { message: "No items in order" });
     }
     if (items.length > MAX_ITEMS) {
-      return res.status(400).json({ message: `একটা অর্ডারে সর্বোচ্চ ${MAX_ITEMS}টি আইটেম দেওয়া যাবে` });
+      return reject(400, { message: `একটা অর্ডারে সর্বোচ্চ ${MAX_ITEMS}টি আইটেম দেওয়া যাবে` });
     }
     for (const item of items) {
       const q = Number(item?.quantity);
       if (!mongoose.Types.ObjectId.isValid(item?.productId)) {
-        return res.status(400).json({ message: "Invalid product" });
+        return reject(400, { message: "Invalid product" });
       }
       if (item.variantId && !mongoose.Types.ObjectId.isValid(item.variantId)) {
-        return res.status(400).json({ message: "Invalid size/variant" });
+        return reject(400, { message: "Invalid size/variant" });
       }
       // আগে -5, 0, 1.5 ইত্যাদি quantity দিলে total negative হতো আর stock বেড়ে যেত
       if (!Number.isInteger(q) || q < 1 || q > MAX_QTY) {
-        return res.status(400).json({ message: `পরিমাণ ১ থেকে ${MAX_QTY} এর মধ্যে হতে হবে` });
+        return reject(400, { message: `পরিমাণ ১ থেকে ${MAX_QTY} এর মধ্যে হতে হবে` });
       }
       item.quantity = q;
     }
@@ -194,10 +210,10 @@ export const createOrder = async (req, res) => {
       landmark: cleanStr(rawInfo?.landmark, 200),
     };
     if (deliveryInfo.fullName.length < 2 || !deliveryInfo.region || !deliveryInfo.city) {
-      return res.status(400).json({ message: "Delivery info incomplete" });
+      return reject(400, { message: "Delivery info incomplete" });
     }
     if (!phone) {
-      return res.status(400).json({ message: "সঠিক মোবাইল নম্বর দিন (যেমন 01712345678)" });
+      return reject(400, { message: "সঠিক মোবাইল নম্বর দিন (যেমন 01712345678)" });
     }
 
     let orderItems = [];
@@ -221,7 +237,7 @@ export const createOrder = async (req, res) => {
       const product = await Product.findById(item.productId);
       // unpublished / deleted product অর্ডার করা যাবে না
       if (!product || product.status !== "published") {
-        return res.status(404).json({ message: "Product not found" });
+        return reject(404, { message: "Product not found" });
       }
 
       // 🎛️ Variant (size/মডেল) — variant থাকা product এ variant বাছাই বাধ্যতামূলক
@@ -229,13 +245,13 @@ export const createOrder = async (req, res) => {
       if (product.variants?.length) {
         variant = item.variantId ? product.variants.id(item.variantId) : null;
         if (!variant) {
-          return res.status(400).json({ message: `${product.title} এর ${product.variantLabel || "size"} বাছাই করুন` });
+          return reject(400, { message: `${product.title} এর ${product.variantLabel || "size"} বাছাই করুন` });
         }
         if (variant.stock < qtyByVariant[`${product._id}:${variant._id}`]) {
-          return res.status(400).json({ message: `${product.title} (${variant.label}) stock এ নেই` });
+          return reject(400, { message: `${product.title} (${variant.label}) stock এ নেই` });
         }
       } else if (!product.inStock || product.stock < qtyByProduct[String(product._id)]) {
-        return res.status(400).json({
+        return reject(400, {
           message: `${product.title} is out of stock`
         });
       }
@@ -275,11 +291,11 @@ export const createOrder = async (req, res) => {
     let couponInfo;
     if (couponCode) {
       const result = await evaluateCoupon({ code: couponCode, subtotal, deliveryFee, phone });
-      if (!result.ok) return res.status(400).json({ message: result.message, couponError: true });
+      if (!result.ok) return reject(400, { message: result.message, couponError: true });
 
       const reserved = await reserveCoupon(result.coupon._id);
       if (!reserved) {
-        return res.status(400).json({ message: "এই coupon এর ব্যবহার শেষ হয়ে গেছে", couponError: true });
+        return reject(400, { message: "এই coupon এর ব্যবহার শেষ হয়ে গেছে", couponError: true });
       }
       discount = result.discount;
       couponInfo = { code: result.coupon.code, type: result.coupon.type, discount };
@@ -295,6 +311,7 @@ export const createOrder = async (req, res) => {
       subtotal,
       discount,
       coupon: couponInfo,
+      clientKey,
       totalAmount,
       deliveryFee,
       deliveryInfo,
@@ -314,6 +331,11 @@ export const createOrder = async (req, res) => {
       await newOrder.save();
     } catch (err) {
       if (couponInfo) await releaseCoupon(couponInfo.code); // order না হলে coupon এর ব্যবহার ফেরত
+      // একই সময়ে দুইবার এসে গেলে — প্রথমটাই ফেরত
+      if (err?.code === 11000 && clientKey) {
+        const existing = await Order.findOne({ clientKey }).lean();
+        if (existing) return res.status(200).json({ message: "Order confirmed", order: existing, repeated: true });
+      }
       throw err;
     }
 
