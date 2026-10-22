@@ -209,8 +209,9 @@ export const createOrder = async (req, res) => {
       address: cleanStr(rawInfo?.address, 500),
       landmark: cleanStr(rawInfo?.landmark, 200),
     };
-    if (deliveryInfo.fullName.length < 2 || !deliveryInfo.region || !deliveryInfo.city) {
-      return reject(400, { message: "Delivery info incomplete" });
+    // জেলা এখন ঐচ্ছিক (না দিলে default delivery charge, admin call করে জেনে নেবে) — শুধু নাম লাগবে
+    if (deliveryInfo.fullName.length < 2) {
+      return reject(400, { message: "আপনার নাম লিখুন" });
     }
     if (!phone) {
       return reject(400, { message: "সঠিক মোবাইল নম্বর দিন (যেমন 01712345678)" });

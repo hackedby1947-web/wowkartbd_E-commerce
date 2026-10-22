@@ -125,7 +125,7 @@ const AdminLogin = () => {
           {/* Footer Note */}
           <p className="mt-10 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest leading-relaxed">
             Authorized Personnel Only <br />
-            © 2026 RoyalCarti Digital Systems
+            © 2026 WowkartBD Digital Systems
           </p>
         </div>
       </div>

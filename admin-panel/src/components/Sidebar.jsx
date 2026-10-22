@@ -74,8 +74,8 @@ useEffect(() => {
     { name: 'Sales Report', icon: LineChart, key: 'reports' },
     { name: 'Reviews', icon: Star, key: 'reviews' },
     { name: 'Coupons', icon: TicketPercent, key: 'coupons' },
-    // { name: 'Finances', icon: Landmark, key: 'finances' },
-    // { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
+    { name: 'Finances', icon: Landmark, key: 'finances' },
+    { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
     { name: 'Marketing', icon: Megaphone, key: 'marketing', hasSubmenu: true },
     { name: 'Total Users', icon: User, key: 'totalusers' },
   ];

@@ -7,6 +7,7 @@ import { assertSecrets, adminSecret, accessSecret } from "./config/secrets.js"
 import Admin from "./models/Admin.js"
 import couponRoutes from "./routes/couponRoutes.js"
 import { shareProduct } from "./controllers/shareController.js"
+import rateLimit from "express-rate-limit"
 import { sitemap } from "./controllers/seoController.js"
 import abandonedCartRoutes from "./routes/abandonedCartRoutes.js"
 import reportRoutes from "./routes/reportRoutes.js"
@@ -169,6 +170,18 @@ const corsOptions = {
 
 
 app.use(cors(corsOptions));
+
+// 🛟 Website এ কোনো error হলে এখানে আসে → server log এ দেখা যায় (কোন page, কোন phone/browser)
+const clientErrorLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false });
+app.post("/api/client-errors", express.json({ limit: "10kb" }), clientErrorLimiter, (req, res) => {
+  const b = req.body || {};
+  const clip = (v, n) => String(v || "").replace(/[\r\n]+/g, " ").slice(0, n);
+  console.warn(
+    `🛟 Website error: ${clip(b.message, 200)} · page=${clip(b.url, 120)} · ua=${clip(req.get("user-agent"), 90)}` +
+      (b.stack ? `\n   ${clip(b.stack, 300)}` : "")
+  );
+  res.status(204).end();
+});
 
 // app.use(cors({
 //   origin: function(origin, callback){

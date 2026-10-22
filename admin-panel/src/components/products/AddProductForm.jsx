@@ -12,7 +12,7 @@ const EMPTY_FORM = {
   price: "",
   costPrice: "",
   oldprice: "",
-  brand: "RoyalCartX",
+  brand: "WowkartBD",
   stock: "",
   category: "Speakers",
   freeDelivery: false,

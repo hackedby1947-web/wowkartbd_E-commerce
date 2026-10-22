@@ -29,6 +29,7 @@ import RelatedProducts from "../components/relatedProducts/RelatedProducts";
 import ShareButton from "../components/ShareButton";
 import useSeo from "../hooks/useSeo";
 import { useWishlist } from "../context/WishlistContext";
+import { prefetchCheckout } from "../utils/checkoutData";
 
 export default function ProductDetails() {
   const { id } = useParams();
@@ -86,6 +87,11 @@ export default function ProductDetails() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?._id]);
+
+  // ⚡ Order Now চাপলে যেন সাথে সাথে checkout খোলে — page এর file আর জেলার list আগেই আনা
+  useEffect(() => {
+    prefetchCheckout(queryClient);
+  }, [queryClient]);
 
   // 🎛️ বাছাই করা variant অনুযায়ী দাম/stock (variant না থাকলে product এর)
   const variants = product?.variants || [];

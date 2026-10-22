@@ -111,7 +111,7 @@ const handleLogout = () => {
 
         {/* Footer info */}
         <p className="mt-2 text-center text-[9px] font-bold text-gray-300 uppercase tracking-tighter">
-          RoyalCarti v2.0.4
+          WowkartBD v2.0.4
         </p>
       </div>
     )}

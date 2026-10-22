@@ -8,6 +8,9 @@ import { AuthContext } from "../context/AuthContext";
 import { trackInitiateCheckout, getFbCookies, setPixelUser } from "../utils/metaPixel";
 import { cartKeyOf } from "../utils/cartKey";
 import { cleanPhone } from "../utils/phone";
+import DistrictSelect from "./DistrictSelect";
+import { useQuery } from "@tanstack/react-query";
+import { districtsQuery, deliveryFeesQuery } from "../utils/checkoutData";
 
 // 💾 Facebook/Instagram এর ভেতরের browser অন্য app এ গেলে page আবার load করে —
 // তখন checkout এর product আর লেখা তথ্য যেন হারিয়ে না যায়
@@ -90,8 +93,9 @@ const Checkout = () => {
   // ---------- Form: নাম, ফোন, জেলা, পুরো ঠিকানা ----------
   const [formData, setFormData] = useState(() => ({ fullName: "", phone: "", district: "", house: "", ...(saved?.form || {}) }));
   const [errors, setErrors] = useState({});
-  const [districts, setDistricts] = useState([]);
-  const [deliveryFees, setDeliveryFees] = useState([]);
+  // ⚡ আগে থেকে আনা থাকলে সাথে সাথে (product page এ prefetch হয়)
+  const { data: districts = [] } = useQuery(districtsQuery);
+  const { data: deliveryFees = [] } = useQuery(deliveryFeesQuery);
   const [submitting, setSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(0); // network দুর্বল হলে কততম চেষ্টা
   const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine));
@@ -142,19 +146,6 @@ const Checkout = () => {
   }, [products]);
 
   // সব জেলা (প্রতিটি জেলার সাথে division এর নামও আসে)
-  useEffect(() => {
-    api
-      .get("/api/districts")
-      .then((res) => setDistricts(res.data))
-      .catch((err) => console.error(err));
-  }, []);
-
-  useEffect(() => {
-    api
-      .get("/api/deliveryfee")
-      .then((res) => setDeliveryFees(res.data))
-      .catch((err) => console.error(err));
-  }, []);
 
   // saved address load
   useEffect(() => {
@@ -166,7 +157,7 @@ const Checkout = () => {
     api
       .get("/api/address")
       .then((res) => {
-        setSavedAddresses(res.data.data || []);
+        setSavedAddresses(Array.isArray(res.data?.data) ? res.data.data : []);
         setSelectedAddress(null);
       })
       .catch((err) => console.error(err))
@@ -199,8 +190,8 @@ const Checkout = () => {
   );
 
   const deliveryFee = useMemo(() => {
-    if (!districtName) return 0;
     if (!cartItems.some(chargesDelivery)) return 0; // সব product Free Delivery
+    if (!districtName) return feeMap.default; // জেলা না দিলে সাধারণ charge (server ও একই নেয়)
     return feeMap[locationKey(districtName)] ?? feeMap.default;
   }, [cartItems, districtName, feeMap]);
 
@@ -339,7 +330,7 @@ const Checkout = () => {
     if (!formData.fullName.trim()) newErrors.fullName = "আপনার পুরো নাম লিখুন";
     if (!formData.phone.trim()) newErrors.phone = "ফোন নম্বরটি প্রয়োজন";
     else if (!MOBILE_REGEX.test(formData.phone.trim())) newErrors.phone = "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন";
-    if (!formData.district) newErrors.district = "জেলা সিলেক্ট করুন";
+    // জেলা ঐচ্ছিক — না দিলেও অর্ডার হবে
     if (!formData.house.trim()) newErrors.house = "বিস্তারিত ঠিকানা লিখুন";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -384,10 +375,6 @@ const Checkout = () => {
       };
     }
 
-    if (!deliveryData.region || !deliveryData.city) {
-      toast.error("জেলা ঠিকভাবে পাওয়া যায়নি, আবার সিলেক্ট করুন");
-      return;
-    }
 
     if (!navigator.onLine) {
       toast.error("ইন্টারনেট সংযোগ নেই। সংযোগ ফিরলে আবার Confirm Order চাপুন — আপনার তথ্য রাখা আছে।", { duration: 5000 });
@@ -590,28 +577,14 @@ const Checkout = () => {
 
                 {/* District */}
                 <div className="sm:col-span-2">
-                  <label className="text-sm font-semibold text-gray-700 mb-1.5 block">জেলা</label>
-                  <select
-                    name="district"
+                  <label className="text-sm font-semibold text-gray-700 mb-1.5 block">
+                    জেলা
+                  </label>
+                  <DistrictSelect
+                    districts={districts}
                     value={formData.district}
-                    onChange={handleChange}
-                    className={inputClass(errors.district)}
-                  >
-                    <option value="">জেলা সিলেক্ট করুন</option>
-                    <optgroup label="ঢাকা সিটি">
-                      <option value="dhaka_north">Dhaka North (ঢাকা উত্তর)</option>
-                      <option value="dhaka_south">Dhaka South (ঢাকা দক্ষিণ)</option>
-                    </optgroup>
-                    <optgroup label="সব জেলা">
-                      {districts.map((d) => (
-                        <option key={d._id} value={d._id}>
-                          {norm(d.name) === "dhaka" ? "Dhaka (সাভার, কেরানীগঞ্জ ও অন্যান্য এলাকা)" : d.name}
-                          {norm(d.name) !== "dhaka" && d.bn_name ? ` (${d.bn_name})` : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
-                  {errors.district && <p className="text-red-500 text-xs mt-1">{errors.district}</p>}
+                    onChange={(v) => setFormData((prev) => ({ ...prev, district: v }))}
+                  />
                 </div>
 
                 {/* Full address */}
@@ -743,13 +716,15 @@ const Checkout = () => {
 
             <div className="flex justify-between mb-4">
               <span>Delivery Fee</span>
-              <span className="text-orange-600 font-semibold">
-                {locationChosen ? (deliveryFee > 0 ? `৳ ${deliveryFee}` : "Free") : "Select District"}
-              </span>
+              <span className="text-orange-600 font-semibold">{deliveryFee > 0 ? `৳ ${deliveryFee}` : "Free"}</span>
             </div>
 
-            {locationChosen && deliveryFee > 0 && districtName && (
-              <p className="text-xs text-gray-400 -mt-2 mb-4 text-right">{districtName}-এ ডেলিভারি চার্জ</p>
+            {deliveryFee > 0 && (
+              <p className="text-xs text-gray-400 -mt-2 mb-4 text-right">
+                {locationChosen && districtName
+                  ? `${districtName}-এ ডেলিভারি চার্জ`
+                  : "জেলা বাছাই করলে সঠিক চার্জ দেখাবে (ঢাকায় কম)"}
+              </p>
             )}
 
             {/* 🎟️ Coupon */}

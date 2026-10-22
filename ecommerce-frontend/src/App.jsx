@@ -1,10 +1,13 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import lazyWithRetry from "./utils/lazyWithRetry";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { preloadProductPage } from "./utils/productQueries";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AuthProvider } from "./context/AuthProvider";
 import CartProvider from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { queryClient } from './queryClient';
 import { Toaster } from "react-hot-toast";
 import ProtectedRoute from "./components/ProtectedRoute";
 import ScrollToTop from "./components/ScrollToTop";
@@ -13,48 +16,36 @@ import useVisitorTracker from './hooks/useVisitorTracker.js';
 import Layout from "./Layout";
 
 // ✅ Lazy load — সব page/component আলাদা chunk এ লোড হবে
-const Home               = lazy(() => import("./pages/Home"));
-const ProductDetails     = lazy(() => import("./pages/ProductDetails"));
-const Cart               = lazy(() => import("./pages/Cart"));
-const Categories         = lazy(() => import("./components/Categories"));
-const AllProducts        = lazy(() => import("./pages/AllProducts"));
-const Profile            = lazy(() => import("./components/Profile"));
-const Login              = lazy(() => import("./pages/Login"));
-const Register           = lazy(() => import("./pages/Register"));
-const Checkout           = lazy(() => import("./components/Checkout"));
-const EditProfile        = lazy(() => import("./components/profile/EditProfile"));
-const ProductReviews     = lazy(() => import("./components/ProductReviews"));
-const Contact            = lazy(() => import("./components/Contact"));
-const AddressBook        = lazy(() => import("./components/profile/AddressBook"));
-const Messages           = lazy(() => import("./components/Message"));
-const MyOrders           = lazy(() => import("./components/profile/MyOrders"));
-const OrderSuccess       = lazy(() => import("./components/OrderSuccess"));
-const RelatedPage        = lazy(() => import("./components/relatedProducts/RelatedPage"));
-const Payment            = lazy(() => import("./sslpayments/Payment"));
-const PaymentError       = lazy(() => import("./sslpayments/PaymentError"));
-const PrivacyPolicy      = lazy(() => import("./components/privacypolicy/PrivacyPolicy"));
-const RefundPolicy       = lazy(() => import("./components/privacypolicy/RefundPolicy"));
-const FAQS               = lazy(() => import("./components/privacypolicy/FAQPage"));
-const Terms              = lazy(() => import("./components/privacypolicy/TermsAndConditions"));
-const TrackOrder         = lazy(() => import("./pages/TrackOrder"));
-const ForgotPassword     = lazy(() => import("./pages/ForgotPassword"));
-const Wishlist           = lazy(() => import("./pages/Wishlist"));
+const Home               = lazyWithRetry(() => import("./pages/Home"));
+const ProductDetails     = lazyWithRetry(() => import("./pages/ProductDetails"));
+const Cart               = lazyWithRetry(() => import("./pages/Cart"));
+const Categories         = lazyWithRetry(() => import("./components/Categories"));
+const AllProducts        = lazyWithRetry(() => import("./pages/AllProducts"));
+const Profile            = lazyWithRetry(() => import("./components/Profile"));
+const Login              = lazyWithRetry(() => import("./pages/Login"));
+const Register           = lazyWithRetry(() => import("./pages/Register"));
+const Checkout           = lazyWithRetry(() => import("./components/Checkout"));
+const EditProfile        = lazyWithRetry(() => import("./components/profile/EditProfile"));
+const ProductReviews     = lazyWithRetry(() => import("./components/ProductReviews"));
+const Contact            = lazyWithRetry(() => import("./components/Contact"));
+const AddressBook        = lazyWithRetry(() => import("./components/profile/AddressBook"));
+const Messages           = lazyWithRetry(() => import("./components/Message"));
+const MyOrders           = lazyWithRetry(() => import("./components/profile/MyOrders"));
+const OrderSuccess       = lazyWithRetry(() => import("./components/OrderSuccess"));
+const RelatedPage        = lazyWithRetry(() => import("./components/relatedProducts/RelatedPage"));
+const Payment            = lazyWithRetry(() => import("./sslpayments/Payment"));
+const PaymentError       = lazyWithRetry(() => import("./sslpayments/PaymentError"));
+const PrivacyPolicy      = lazyWithRetry(() => import("./components/privacypolicy/PrivacyPolicy"));
+const RefundPolicy       = lazyWithRetry(() => import("./components/privacypolicy/RefundPolicy"));
+const FAQS               = lazyWithRetry(() => import("./components/privacypolicy/FAQPage"));
+const Terms              = lazyWithRetry(() => import("./components/privacypolicy/TermsAndConditions"));
+const TrackOrder         = lazyWithRetry(() => import("./pages/TrackOrder"));
+const ForgotPassword     = lazyWithRetry(() => import("./pages/ForgotPassword"));
+const Wishlist           = lazyWithRetry(() => import("./pages/Wishlist"));
 
 
 
 
-// ✅ QueryClient — aggressive caching
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60 * 10,       // 10 মিনিট cache
-      gcTime: 1000 * 60 * 60,           // 1 ঘণ্টা memory তে রাখো
-      refetchOnMount: false,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-    },
-  },
-});
 
 // ✅ Loading spinner
 function PageLoader() {
@@ -87,8 +78,15 @@ function TrackerWrapper() {
   // ⚡ Home লোড হওয়ার পর browser ফাঁকা থাকলে Product page এর code আগেই নামিয়ে রাখে
   // → product এ click করলে আর spinner/delay আসে না
   useEffect(() => {
-    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 1500));
-    idle(() => preloadProductPage());
+    // ⚡ সবচেয়ে দরকারি page গুলোর file আগেই নামিয়ে রাখা — click করলে সাথে সাথে খোলে
+    const idle = window.requestIdleCallback || ((cb) => setTimeout(cb, 800));
+    idle(() => {
+      preloadProductPage();
+      ProductDetails.preload();
+      Checkout.preload();
+      Cart.preload();
+      OrderSuccess.preload();
+    });
   }, []);
 
   return null;
@@ -101,9 +99,10 @@ function App() {
       <CartProvider>
       <WishlistProvider>
         <QueryClientProvider client={queryClient}>
-          <BrowserRouter>
+          <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
             <TrackerWrapper />
             <ScrollToTop />
+            <ErrorBoundary>
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route element={<Layout />}>
@@ -155,6 +154,7 @@ function App() {
                 </Route>
               </Routes>
             </Suspense>
+            </ErrorBoundary>
           </BrowserRouter>
         </QueryClientProvider>
       </WishlistProvider>

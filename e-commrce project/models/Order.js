@@ -25,8 +25,9 @@ const orderSchema = new mongoose.Schema(
     deliveryInfo: {
       fullName: { type: String, required: true },
       phoneNumber: { type: String, required: true },
-      region: { type: String, required: true },
-      city: { type: String, required: true },
+      // জেলা না দিয়েও অর্ডার করা যায় — admin call করে জেনে নেবে
+      region: { type: String, default: "" },
+      city: { type: String, default: "" },
       buildingNo: { type: String }, // Building / House No / Floor / Street
       area: { type: String }, // Area / Upazila
       address: { type: String }, // optional detailed address

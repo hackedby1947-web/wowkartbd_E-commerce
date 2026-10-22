@@ -255,15 +255,21 @@
 // }
 
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Trash2, Store, Heart, ShieldCheck, Minus, Plus, CheckCircle2, BadgeCheck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useNavigate } from "react-router-dom";
 import useSeo from "../hooks/useSeo";
 import { cartKeyOf } from "../utils/cartKey";
+import { useQueryClient } from "@tanstack/react-query";
+import { prefetchCheckout } from "../utils/checkoutData";
 
 export default function Cart() {
   useSeo({ title: "Cart", noindex: true });
+  const qc = useQueryClient();
+  useEffect(() => {
+    prefetchCheckout(qc); // ⚡ Checkout সাথে সাথে খুলবে
+  }, [qc]);
   const { cartItems, setCartItems } = useCart();
   const navigate = useNavigate();
 

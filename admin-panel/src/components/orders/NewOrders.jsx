@@ -321,7 +321,7 @@ const getStatusStyle = (status) => {
                     { label: "Name", value: order.deliveryInfo.fullName },
                     { label: "Number", value: order.deliveryInfo.phoneNumber },
                     { label: "Region", value: order.deliveryInfo.region },
-                    { label: "City", value: order.deliveryInfo.city },
+                    { label: "City", value: order.deliveryInfo.city || "⚠️ জেলা দেয়নি — call করে জেনে নিন" },
                     {
                       label: "Building / House No",
                       value: order.deliveryInfo.buildingNo,
