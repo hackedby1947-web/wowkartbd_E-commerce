@@ -9,7 +9,10 @@ const phoneVariants = (phone) => (phone ? [phone, "+88" + phone, "88" + phone] :
 /**
  * @returns {{ ok: true, coupon, discount, freeDelivery } | { ok: false, message }}
  */
-export async function evaluateCoupon({ code, subtotal, deliveryFee = 0, phone = null }) {
+/**
+ * @param items [{ productId, price, quantity }] — নির্দিষ্ট product এর coupon হলে শুধু সেই product এর দামে ছাড়
+ */
+export async function evaluateCoupon({ code, subtotal, deliveryFee = 0, phone = null, items = null }) {
   const clean = normalizeCode(code);
   if (!clean) return { ok: false, message: "Coupon code দিন" };
 
@@ -22,6 +25,15 @@ export async function evaluateCoupon({ code, subtotal, deliveryFee = 0, phone = 
   if (coupon.usageLimit && coupon.usedCount >= coupon.usageLimit) {
     return { ok: false, message: "এই coupon এর ব্যবহার শেষ হয়ে গেছে" };
   }
+  // 🎯 নির্দিষ্ট product এর coupon — cart এ সেই product না থাকলে চলবে না
+  if (coupon.appliesTo === "products") {
+    const allowed = new Set((coupon.productIds || []).map(String));
+    const eligible = (items || []).filter((i) => allowed.has(String(i.productId)));
+    if (!eligible.length) return { ok: false, message: "এই coupon আপনার cart এর product এ চলবে না" };
+    // ছাড় আর minimum শুধু ওই product গুলোর দামের উপর
+    subtotal = eligible.reduce((a, i) => a + Number(i.price) * (Number(i.quantity) || 1), 0);
+  }
+
   if (subtotal < (coupon.minOrderAmount || 0)) {
     return { ok: false, message: `কমপক্ষে ৳${coupon.minOrderAmount} এর অর্ডারে এই coupon চলবে` };
   }
@@ -80,4 +92,22 @@ export async function reserveCoupon(couponId) {
 export async function releaseCoupon(code) {
   if (!code) return;
   await Coupon.updateOne({ code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+}
+
+
+// 🎟️ এই product গুলোর জন্য এখন কোনো চালু coupon আছে কিনা (code দেখানো হয় না — শুধু হ্যাঁ/না)
+export async function hasAvailableCoupon(productIds = []) {
+  const now = new Date();
+  const ids = productIds.map(String);
+  const list = await Coupon.find({
+    active: true,
+    $and: [
+      { $or: [{ startsAt: null }, { startsAt: { $exists: false } }, { startsAt: { $lte: now } }] },
+      { $or: [{ expiresAt: null }, { expiresAt: { $exists: false } }, { expiresAt: { $gte: now } }] },
+      { $or: [{ appliesTo: { $ne: "products" } }, { productIds: { $in: ids } }] },
+    ],
+  })
+    .select("usageLimit usedCount")
+    .lean();
+  return list.some((c) => !c.usageLimit || c.usedCount < c.usageLimit);
 }

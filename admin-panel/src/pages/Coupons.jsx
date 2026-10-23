@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { TicketPercent, Plus, Pencil, Trash2, Loader2, X, Copy } from "lucide-react";
 import api from "../api";
 
@@ -14,6 +14,8 @@ const EMPTY = {
   usageLimit: "",
   perPhoneLimit: 1,
   newCustomerOnly: false,
+  appliesTo: "all", // all | products
+  productIds: [],
   active: true,
 };
 
@@ -24,6 +26,46 @@ const toLocalInput = (d) => {
   const off = dt.getTimezoneOffset();
   return new Date(dt.getTime() - off * 60000).toISOString().slice(0, 16);
 };
+
+// 🎯 কোন product এ coupon চলবে — খুঁজে টিক দিন
+function ProductPicker({ products, value, onChange }) {
+  const [q, setQ] = useState("");
+  const list = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t ? products.filter((p) => p.title?.toLowerCase().includes(t)) : products;
+  }, [products, q]);
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((x) => x !== id) : [...value, id]);
+
+  return (
+    <div className="border border-gray-200 rounded-xl overflow-hidden">
+      <div className="flex items-center justify-between gap-2 px-3 py-2 bg-gray-50 border-b border-gray-100">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Product খুঁজুন"
+          className="flex-1 min-w-0 bg-transparent text-sm outline-none"
+        />
+        <span className="text-xs font-semibold text-indigo-600 shrink-0">{value.length}টি বাছাই</span>
+      </div>
+      <div className="max-h-60 overflow-y-auto divide-y divide-gray-50">
+        {list.map((p) => (
+          <label key={p._id} className="flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50">
+            <input
+              type="checkbox"
+              checked={value.includes(p._id)}
+              onChange={() => toggle(p._id)}
+              className="w-4 h-4 accent-indigo-600"
+            />
+            <img src={p.images?.[0]} alt="" className="w-8 h-8 rounded object-contain bg-gray-50" />
+            <span className="text-sm text-gray-700 truncate flex-1">{p.title}</span>
+            <span className="text-xs text-gray-400">৳{p.price}</span>
+          </label>
+        ))}
+        {list.length === 0 && <p className="px-3 py-4 text-sm text-gray-400">কোনো product নেই</p>}
+      </div>
+    </div>
+  );
+}
 
 const describe = (c) => {
   if (c.type === "percent") return `${c.value}% ছাড়${c.maxDiscount ? ` (সর্বোচ্চ ৳${c.maxDiscount})` : ""}`;
@@ -61,6 +103,14 @@ export default function Coupons() {
     load();
   }, []);
 
+  const [products, setProducts] = useState([]);
+  useEffect(() => {
+    api
+      .get("/api/products", { params: { status: "published", lite: true } })
+      .then((r) => setProducts(Array.isArray(r.data) ? r.data : []))
+      .catch(() => {});
+  }, []);
+
   const openNew = () => {
     setEditingId(null);
     setForm(EMPTY);
@@ -76,6 +126,8 @@ export default function Coupons() {
       maxDiscount: c.maxDiscount ?? "",
       minOrderAmount: c.minOrderAmount || "",
       usageLimit: c.usageLimit ?? "",
+      appliesTo: c.appliesTo || "all",
+      productIds: (c.productIds || []).map((p) => String(p?._id || p)),
       startsAt: toLocalInput(c.startsAt),
       expiresAt: toLocalInput(c.expiresAt),
     });
@@ -249,6 +301,36 @@ export default function Coupons() {
             </div>
           </div>
 
+          {/* 🎯 কোন product এ চলবে */}
+          <div>
+            <label className={label}>কোন product এ চলবে *</label>
+            <div className="flex flex-wrap gap-2 mb-2">
+              {[
+                { v: "all", t: "সব product" },
+                { v: "products", t: "নির্দিষ্ট product" },
+              ].map((o) => (
+                <button
+                  key={o.v}
+                  type="button"
+                  onClick={() => setForm({ ...form, appliesTo: o.v })}
+                  className={`px-3 py-1.5 rounded-lg text-sm font-semibold border ${
+                    form.appliesTo === o.v ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-gray-600 border-gray-200"
+                  }`}
+                >
+                  {o.t}
+                </button>
+              ))}
+            </div>
+            {form.appliesTo === "products" && (
+              <>
+                <ProductPicker products={products} value={form.productIds} onChange={(productIds) => setForm({ ...form, productIds })} />
+                <p className="text-[11px] text-gray-400 mt-1">
+                  ছাড় আর “সর্বনিম্ন অর্ডার” শুধু এই product গুলোর দামের উপর হিসাব হবে। Checkout এ coupon এর ঘর শুধু এই product থাকলে দেখাবে।
+                </p>
+              </>
+            )}
+          </div>
+
           <div>
             <label className={label}>নোট (শুধু admin দেখবে)</label>
             <input
@@ -333,6 +415,15 @@ export default function Coupons() {
                       {c.minOrderAmount > 0 && <p>৳{c.minOrderAmount}+ অর্ডারে</p>}
                       <p>এক নম্বরে {c.perPhoneLimit || 1} বার</p>
                       {c.newCustomerOnly && <p>শুধু নতুন customer</p>}
+                      <p className={c.appliesTo === "products" ? "text-indigo-600 font-semibold" : ""}>
+                        {c.appliesTo === "products"
+                          ? `${(c.productIds || []).length}টি product: ${(c.productIds || [])
+                              .slice(0, 2)
+                              .map((p) => p?.title)
+                              .filter(Boolean)
+                              .join(", ")}${(c.productIds || []).length > 2 ? "…" : ""}`
+                          : "সব product"}
+                      </p>
                     </td>
                     <td className="py-3 px-4 text-gray-700">
                       {c.usedCount}

@@ -20,6 +20,10 @@ const couponSchema = new mongoose.Schema(
     newCustomerOnly: { type: Boolean, default: false }, // শুধু যারা আগে কখনো অর্ডার করেনি
 
     active: { type: Boolean, default: true },
+
+    // 🎯 কোন product এ চলবে: all = সব product, products = শুধু নিচের গুলো
+    appliesTo: { type: String, enum: ["all", "products"], default: "all" },
+    productIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }],
   },
   { timestamps: true }
 );

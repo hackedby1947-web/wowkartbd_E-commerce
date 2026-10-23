@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import Coupon from "../models/Coupon.js";
 import Product from "../models/Product.js";
-import { evaluateCoupon, normalizeCode } from "../services/coupon.js";
+import { evaluateCoupon, normalizeCode, hasAvailableCoupon } from "../services/coupon.js";
 import { getDeliveryFeeForCity } from "./deliveryFeeController.js";
 
 const normalizePhone = (raw) => {
@@ -27,6 +27,10 @@ const cleanBody = (b) => {
     perPhoneLimit: num(b.perPhoneLimit) ?? 1,
     newCustomerOnly: Boolean(b.newCustomerOnly),
     active: b.active === undefined ? true : Boolean(b.active),
+    appliesTo: b.appliesTo === "products" ? "products" : "all",
+    productIds: Array.isArray(b.productIds)
+      ? [...new Set(b.productIds.map((x) => String(x?._id || x)).filter((id) => mongoose.Types.ObjectId.isValid(id)))].slice(0, 200)
+      : [],
   };
   return out;
 };
@@ -37,6 +41,7 @@ const validate = (c) => {
   if (c.type === "percent" && !(c.value > 0 && c.value <= 90)) return "Percent ১ থেকে ৯০ এর মধ্যে দিন";
   if (c.type === "fixed" && !(c.value > 0)) return "ছাড়ের পরিমাণ (টাকা) দিন";
   if (c.startsAt && c.expiresAt && c.expiresAt <= c.startsAt) return "শেষের তারিখ শুরুর তারিখের পরে হতে হবে";
+  if (c.appliesTo === "products" && !c.productIds.length) return "কোন product এ চলবে সেটা বাছাই করুন";
   for (const k of ["maxDiscount", "minOrderAmount", "usageLimit", "perPhoneLimit"]) {
     if (c[k] !== undefined && (Number.isNaN(c[k]) || c[k] < 0)) return `${k} সঠিক নয়`;
   }
@@ -45,7 +50,7 @@ const validate = (c) => {
 
 // GET /api/coupons (admin)
 export const listCoupons = async (req, res) => {
-  const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+  const coupons = await Coupon.find().sort({ createdAt: -1 }).populate("productIds", "title images").lean();
   res.json(coupons);
 };
 
@@ -121,21 +126,26 @@ export const validateCoupon = async (req, res) => {
 
     let subtotal = 0;
     let chargeDelivery = false;
+    const priced = [];
     for (const it of items) {
       const p = byId[String(it.productId)];
       const q = Number(it.quantity);
       if (!p || !Number.isInteger(q) || q < 1 || q > 20) continue;
       const v = it.variantId ? (p.variants || []).find((x) => String(x._id) === String(it.variantId)) : null;
-      subtotal += (v ? v.price : p.price) * q;
+      const price = v ? v.price : p.price;
+      subtotal += price * q;
+      priced.push({ productId: p._id, price, quantity: q });
       if (p.deliveryEnabled !== false) chargeDelivery = true;
     }
 
-    const deliveryFee = chargeDelivery && city ? await getDeliveryFeeForCity(String(city)) : 0;
+    // জেলা না দিলেও default charge (order এর সময় server ও একই নেয়)
+    const deliveryFee = chargeDelivery ? await getDeliveryFeeForCity(String(city || "")) : 0;
     const result = await evaluateCoupon({
       code,
       subtotal,
       deliveryFee,
       phone: normalizePhone(req.body.phone),
+      items: priced,
     });
 
     if (!result.ok) return res.status(400).json({ message: result.message });
@@ -153,5 +163,23 @@ export const validateCoupon = async (req, res) => {
   } catch (error) {
     console.error("Coupon validate error:", error);
     res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+// GET /api/coupons/available?products=id1,id2 (public)
+// checkout এ coupon এর ঘর দেখাবে কিনা — শুধু হ্যাঁ/না, কোনো code দেখানো হয় না
+export const couponAvailable = async (req, res) => {
+  try {
+    const ids = String(req.query.products || "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((id) => mongoose.Types.ObjectId.isValid(id))
+      .slice(0, 30);
+    if (!ids.length) return res.json({ available: false });
+    res.set("Cache-Control", "public, max-age=60");
+    res.json({ available: await hasAvailableCoupon(ids) });
+  } catch {
+    res.json({ available: false });
   }
 };

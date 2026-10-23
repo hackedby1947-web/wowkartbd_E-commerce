@@ -291,7 +291,7 @@ export const createOrder = async (req, res) => {
     let discount = 0;
     let couponInfo;
     if (couponCode) {
-      const result = await evaluateCoupon({ code: couponCode, subtotal, deliveryFee, phone });
+      const result = await evaluateCoupon({ code: couponCode, subtotal, deliveryFee, phone, items: orderItems });
       if (!result.ok) return reject(400, { message: result.message, couponError: true });
 
       const reserved = await reserveCoupon(result.coupon._id);

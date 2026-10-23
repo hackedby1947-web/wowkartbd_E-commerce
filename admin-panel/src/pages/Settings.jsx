@@ -123,7 +123,7 @@ const Settings = () => {
                     <div className="flex flex-col md:flex-row items-center gap-6 pb-8 border-b border-gray-50">
                       <div className="relative group">
                         <img 
-                          src="https://ui-avatars.com/api/?name=Md+Robiul+Islam&background=4F46E5&color=fff&bold=true&size=128" 
+                          src="https://ui-avatars.com/api/?name=Kamrul+Islam+Asim&background=4F46E5&color=fff&bold=true&size=128" 
                           className="w-28 h-28 rounded-[36px] object-cover border-4 border-gray-50 shadow-lg"
                           alt="Admin"
                         />

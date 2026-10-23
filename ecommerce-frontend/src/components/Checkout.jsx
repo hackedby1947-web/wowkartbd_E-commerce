@@ -120,8 +120,8 @@ const Checkout = () => {
 
   // একটাও product এ charge প্রযোজ্য থাকলে delivery charge লাগে (card: Delivery Fee Applied);
   // সব product Free হলে শুধু FREE card দেখায়, কোনো charge লাগে না
-  const hasPaidDelivery = cartItems.some(chargesDelivery);
-  const allFreeDelivery = !hasPaidDelivery;
+  // const hasPaidDelivery = cartItems.some(chargesDelivery);
+  // const allFreeDelivery = !hasPaidDelivery;
 
   // state ছাড়া (direct URL / refresh) এলে home এ পাঠাও
   useEffect(() => {
@@ -195,7 +195,16 @@ const Checkout = () => {
     return feeMap[locationKey(districtName)] ?? feeMap.default;
   }, [cartItems, districtName, feeMap]);
 
-  // 🎟️ Coupon
+  // 🎟️ Coupon — cart এর product এর জন্য কোনো চালু coupon থাকলেই ঘর দেখায়
+  const productIdsKey = [...new Set(cartItems.map((i) => i._id || i.id))].sort().join(",");
+  const { data: couponAvail } = useQuery({
+    queryKey: ["coupon-available", productIdsKey],
+    queryFn: async () => (await api.get("/api/coupons/available", { params: { products: productIdsKey } })).data,
+    enabled: Boolean(productIdsKey),
+    staleTime: 1000 * 60,
+  });
+  const showCoupon = Boolean(couponAvail?.available);
+
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState(null); // { code, discount, freeDelivery, message }
   const [couponLoading, setCouponLoading] = useState(false);
@@ -578,7 +587,7 @@ const Checkout = () => {
                 {/* District */}
                 <div className="sm:col-span-2">
                   <label className="text-sm font-semibold text-gray-700 mb-1.5 block">
-                    জেলা
+                    জেলা 
                   </label>
                   <DistrictSelect
                     districts={districts}
@@ -615,7 +624,7 @@ const Checkout = () => {
               </p>
             </div>
 
-            <p className="text-sm font-medium text-gray-700 mb-2">Delivery or Pickup</p>
+            {/* <p className="text-sm font-medium text-gray-700 mb-2">Delivery or Pickup</p>
 
             {allFreeDelivery && (
               <div className="w-full sm:w-72 border-2 border-green-500 rounded-lg p-4 bg-green-50/20 relative mb-2">
@@ -649,7 +658,7 @@ const Checkout = () => {
                   </div>
                 </div>
               </div>
-            )}
+            )} */}
 
             {cartItems.map((product) => {
               const discount = product.oldprice
@@ -727,7 +736,8 @@ const Checkout = () => {
               </p>
             )}
 
-            {/* 🎟️ Coupon */}
+            {/* 🎟️ Coupon — চালু coupon না থাকলে ঘরটাই দেখায় না */}
+            {(showCoupon || coupon) && (
             <div className="mb-4">
               {coupon ? (
                 <div className="flex items-center justify-between gap-2 bg-green-50 border border-green-200 rounded-xl px-3 py-2.5">
@@ -776,6 +786,7 @@ const Checkout = () => {
                 </>
               )}
             </div>
+            )}
 
             {discount > 0 && (
               <div className="flex justify-between mb-4 text-green-700">
