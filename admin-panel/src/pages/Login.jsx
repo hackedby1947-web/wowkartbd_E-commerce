@@ -65,7 +65,7 @@ const AdminLogin = () => {
                 <input 
                   type="email" 
                   required
-                  placeholder="admin@wowkartbd.com"
+                  placeholder="admin@royalsaree.com"
                   className="w-full pl-14 pr-6 py-4 bg-gray-50 border-2 border-transparent rounded-3xl focus:bg-white focus:border-indigo-500/20 focus:ring-4 focus:ring-indigo-500/5 outline-none transition-all font-medium text-gray-700"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -125,7 +125,7 @@ const AdminLogin = () => {
           {/* Footer Note */}
           <p className="mt-10 text-center text-[10px] font-bold text-gray-400 uppercase tracking-widest leading-relaxed">
             Authorized Personnel Only <br />
-            © 2026 WowkartBD Digital Systems
+            © 2026 RoyalCarti Digital Systems
           </p>
         </div>
       </div>

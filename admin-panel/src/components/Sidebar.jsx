@@ -8,7 +8,7 @@ import {
   Landmark, BarChart2, Megaphone, Tag, Store, 
   Smartphone, ShoppingBag, Settings, ChevronDown, PanelLeftClose, 
   User, Tickets, Truck,
-  MessageCircleCheck, Star, TicketPercent, PackageX, ShoppingBasket, LineChart, ArrowUpDown
+  MessageCircleCheck, Star, TicketPercent, PackageX, ShoppingBasket, LineChart, ArrowUpDown, PlugZap
 } from 'lucide-react';
 import api from "../api";
 
@@ -75,7 +75,7 @@ useEffect(() => {
     { name: 'Reviews', icon: Star, key: 'reviews' },
     { name: 'Coupons', icon: TicketPercent, key: 'coupons' },
     { name: 'Finances', icon: Landmark, key: 'finances' },
-    { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
+    // { name: 'Analytics Visitor', icon: BarChart2, key: 'analytics' },
     { name: 'Marketing', icon: Megaphone, key: 'marketing', hasSubmenu: true },
     { name: 'Total Users', icon: User, key: 'totalusers' },
   ];
@@ -85,7 +85,9 @@ useEffect(() => {
     { name: 'Tickets', icon: Tickets, key: 'tickets' },
     { name: 'Banners', icon: Smartphone, key: 'banners' },
     { name: 'Delivery Fee', icon: Truck, key: 'deliveryfee' },
-    { name: 'Shop', icon: ShoppingBag, key: 'shop' },
+    // { name: 'Shop', icon: ShoppingBag, key: 'shop' },
+    { name: 'API Settings', icon: PlugZap, key: 'integrations' },
+
   ];
 
 

@@ -51,6 +51,7 @@ import LowStock from "../pages/LowStock";
 import AbandonedCarts from "../pages/AbandonedCarts";
 import Reports from "../pages/Reports";
 import ProductOrder from "../pages/ProductOrder";
+import IntegrationSettings from "../pages/IntegrationSettings";
 
 export const router = createBrowserRouter([
   {
@@ -88,6 +89,7 @@ export const router = createBrowserRouter([
       { path: "abandoned", element: <AbandonedCarts /> },
       { path: "reports", element: <Reports /> },
       { path: "productorder", element: <ProductOrder /> },
+      { path: "integrations", element: <IntegrationSettings /> },
       { path: "shop", element: <Analytics /> },
 
 

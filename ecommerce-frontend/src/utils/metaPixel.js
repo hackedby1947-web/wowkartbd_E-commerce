@@ -16,6 +16,11 @@ const totalQty = (items = []) => items.reduce((n, i) => n + (i.quantity || 1), 0
 // =====================================================================
 const PIXEL_ID = import.meta.env.VITE_META_PIXEL_ID || "1594545995745658";
 let matchData = {};
+// server (Conversions API) কপির জন্য customer এর আসল তথ্য — backend নিজে hash করে
+let serverUser = {};
+
+// Meta এর আগে backend এ যায় (Conversions API) — অন্য domain, তাই cookie না, body তে পাঠানো হয়
+const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
 
 // 01712345678 / +8801712345678 → 8801712345678 (Meta এর format)
 const bdPhone = (raw) => {
@@ -44,6 +49,14 @@ export const setPixelUser = async ({ phone, email, name, city, userId } = {}) =>
 
   const ph = bdPhone(phone);
   if (ph) next.ph = ph;
+  serverUser = {
+    ...serverUser,
+    ...(ph ? { phone: ph } : {}),
+    ...(email && /@/.test(email) ? { email: clean(email) } : {}),
+    ...(name ? { name: String(name).trim() } : {}),
+    ...(city ? { city: String(city).trim() } : {}),
+    ...(userId ? { userId: String(userId) } : {}),
+  };
   if (email && /@/.test(email)) next.em = clean(email);
   if (name) {
     const [first, ...rest] = String(name).trim().split(/\s+/);
@@ -79,45 +92,96 @@ const track = (event, params = {}, eventId) => {
   }
 };
 
+// প্রতিটা event এর একটা id — browser আর server একই id পাঠায়, তাই Meta একবারই গোনে
+const newEventId = (name) =>
+  `${name.toLowerCase()}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
+// Browser event এর server কপি (ad-blocker / iOS এ browser এরটা হারালেও এটা পৌঁছায়)
+const mirrorToServer = (eventName, eventId, data = {}) => {
+  if (typeof window === "undefined") return;
+  try {
+    const { fbp, fbc } = getFbCookies();
+    fetch(`${API_BASE}/api/meta/event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true, // page বদলালেও request শেষ হবে
+      body: JSON.stringify({
+        eventName,
+        eventId,
+        sourceUrl: window.location.href,
+        fbp,
+        fbc,
+        user: serverUser,
+        ...data,
+      }),
+    }).catch(() => {});
+  } catch {
+    /* ignore */
+  }
+};
+
+// browser + server দুই জায়গায় একই event_id দিয়ে
+const trackBoth = (event, params, serverData) => {
+  const eventId = newEventId(event);
+  track(event, params, eventId);
+  mirrorToServer(event, eventId, serverData);
+};
+
 // প্রোডাক্ট পেজ দেখলে
 export const trackViewContent = (product) => {
   if (!product) return;
-  track("ViewContent", {
-    content_type: "product",
-    content_ids: [idOf(product)],
-    content_name: product.title,
-    content_category: product.category,
-    contents: contentsOf([{ ...product, quantity: 1 }]),
-    value: num(product.price),
-    currency: CURRENCY,
-  });
+  const contents = contentsOf([{ ...product, quantity: 1 }]);
+  trackBoth(
+    "ViewContent",
+    {
+      content_type: "product",
+      content_ids: [idOf(product)],
+      content_name: product.title,
+      content_category: product.category,
+      contents,
+      value: num(product.price),
+      currency: CURRENCY,
+    },
+    { contents, value: num(product.price), contentName: product.title, contentCategory: product.category }
+  );
 };
 
 // কার্টে যোগ করলে
 export const trackAddToCart = (product, quantity = 1) => {
   if (!product) return;
   const qty = quantity || 1;
-  track("AddToCart", {
-    content_type: "product",
-    content_ids: [idOf(product)],
-    content_name: product.title,
-    content_category: product.category,
-    contents: contentsOf([{ ...product, quantity: qty }]),
-    value: num(product.price) * qty,
-    currency: CURRENCY,
-  });
+  const contents = contentsOf([{ ...product, quantity: qty }]);
+  const value = num(product.price) * qty;
+  trackBoth(
+    "AddToCart",
+    {
+      content_type: "product",
+      content_ids: [idOf(product)],
+      content_name: product.title,
+      content_category: product.category,
+      contents,
+      value,
+      currency: CURRENCY,
+    },
+    { contents, value, contentName: product.title, contentCategory: product.category }
+  );
 };
 
 // চেকআউট পেজ খুললে
 export const trackInitiateCheckout = (items = [], value = 0) => {
-  track("InitiateCheckout", {
-    content_type: "product",
-    content_ids: items.map(idOf),
-    contents: contentsOf(items),
-    num_items: totalQty(items),
-    value: num(value),
-    currency: CURRENCY,
-  });
+  const contents = contentsOf(items);
+  trackBoth(
+    "InitiateCheckout",
+    {
+      content_type: "product",
+      content_ids: items.map(idOf),
+      contents,
+      num_items: totalQty(items),
+      value: num(value),
+      currency: CURRENCY,
+    },
+    { contents, value: num(value) }
+  );
 };
 
 // ⚠️ অর্ডার submit = এখনো SALE না। তাই এখানে "Purchase" পাঠানো হয় না।
@@ -152,7 +216,8 @@ export const trackOrderSubmitted = (order) => {
       content_ids: items.map(idOf),
       contents: contentsOf(items),
       num_items: totalQty(items),
-      value: num(order.totalAmount),
+      // শুধু product এর দাম (discount বাদে), delivery charge ছাড়া — backend ও একই হিসাব করে
+      value: Math.max(0, num(order.subtotal ?? items.reduce((s, i) => s + num(i.price) * (i.quantity || 1), 0)) - num(order.discount)),
       currency: CURRENCY,
       order_id: String(order._id),
     },
@@ -163,12 +228,12 @@ export const trackOrderSubmitted = (order) => {
 // সার্চ করলে
 export const trackSearch = (query) => {
   if (!query) return;
-  track("Search", { search_string: query, content_type: "product" });
+  trackBoth("Search", { search_string: query, content_type: "product" }, { searchString: String(query).slice(0, 200) });
 };
 
 // Call / WhatsApp / Messenger / Live Chat এ ক্লিক করলে
 export const trackContact = (method) => {
-  track("Contact", { content_name: method });
+  trackBoth("Contact", { content_name: method }, { contentName: method });
 };
 
 // অর্ডারের সাথে backend এ পাঠানোর জন্য (Conversions API এ match quality বাড়ায়)

@@ -18,8 +18,13 @@
 
 import axios from "axios";
 import nodemailer from "nodemailer";
+import { onSettingsChange } from "./settings.js";
 
 let transporter = null;
+// admin থেকে SMTP বদলালে নতুন setting দিয়ে আবার connect
+onSettingsChange(() => {
+  transporter = null;
+});
 const getTransporter = () => {
   if (transporter) return transporter;
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
@@ -91,4 +96,22 @@ export function notifyLowStock(lines) {
     (adminUrl() ? `\n\n${adminUrl()}/lowstock` : "");
   const html = `<h3>⚠️ Stock কম</h3><ul>${lines.map((l) => `<li>${esc(l.title)}${l.variant ? ` (${esc(l.variant)})` : ""}: <b>${esc(l.stock)}</b> টা বাকি</li>`).join("")}</ul>`;
   broadcast("⚠️ Stock কম হয়ে গেছে", text, html).catch(() => {});
+}
+
+
+// 🧪 Admin panel এর "Test" বোতাম — নির্দিষ্ট channel এ পরীক্ষার বার্তা (error হলে throw করে, যাতে কারণ দেখানো যায়)
+export async function sendTestNotification(channel) {
+  const text = `✅ ${process.env.SHOP_NAME || "Shop"}: notification ঠিকমতো কাজ করছে (${new Date().toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })})`;
+  if (channel === "telegram") {
+    if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) throw new Error("Telegram bot token আর chat ID দিন");
+    await sendTelegram(text);
+  } else if (channel === "email") {
+    if (!getTransporter() || !process.env.ADMIN_EMAIL) throw new Error("SMTP আর Admin email দিন");
+    await sendEmail("Test notification", text, `<p>${esc(text)}</p>`);
+  } else if (channel === "whatsapp") {
+    if (!process.env.CALLMEBOT_PHONE || !process.env.CALLMEBOT_APIKEY) throw new Error("CallMeBot নম্বর আর key দিন");
+    await sendWhatsApp(text);
+  } else {
+    throw new Error("Unknown channel");
+  }
 }

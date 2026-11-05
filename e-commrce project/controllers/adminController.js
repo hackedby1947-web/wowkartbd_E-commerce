@@ -94,3 +94,50 @@ export const changeAdminPassword = async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 };
+
+
+// =====================================================================
+// ⚙️ Integration settings (Steadfast, Meta, Notification, Fraud check)
+// =====================================================================
+import axios from "axios";
+import { listSettings, updateSettings } from "../services/settings.js";
+import { sendTestNotification } from "../services/notify.js";
+
+export const getIntegrationSettings = async (req, res) => {
+  try {
+    res.json(await listSettings());
+  } catch (err) {
+    res.status(500).json({ message: "Settings আনা যায়নি" });
+  }
+};
+
+export const saveIntegrationSettings = async (req, res) => {
+  try {
+    const changed = await updateSettings(req.body?.values || {});
+    console.log(`⚙️  Settings changed by ${req.admin?.email}: ${changed.join(", ") || "কিছু না"}`);
+    res.json({ success: true, changed, settings: await listSettings() });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ message: err.statusCode ? err.message : "Save হয়নি" });
+  }
+};
+
+// 🧪 POST /api/admin/settings/test { channel: telegram | email | whatsapp | steadfast }
+export const testIntegration = async (req, res) => {
+  const channel = String(req.body?.channel || "");
+  try {
+    if (channel === "steadfast") {
+      const root = (process.env.STEADFAST_API_ROOT || String(process.env.STEADFAST_BASE_URL || "").replace(/\/create_order\/?$/, "")).replace(/\/$/, "");
+      if (!root || !process.env.STEADFAST_API_KEY || !process.env.STEADFAST_SECRET_KEY) throw new Error("Steadfast key আর URL দিন");
+      const { data } = await axios.get(`${root}/get_balance`, {
+        headers: { "Api-Key": process.env.STEADFAST_API_KEY, "Secret-Key": process.env.STEADFAST_SECRET_KEY },
+        timeout: 15000,
+      });
+      return res.json({ ok: true, message: `Steadfast connected ✓${data?.current_balance !== undefined ? ` · Balance: ৳${data.current_balance}` : ""}` });
+    }
+    await sendTestNotification(channel);
+    res.json({ ok: true, message: "Test বার্তা পাঠানো হয়েছে ✓ — দেখে নিন এসেছে কিনা" });
+  } catch (err) {
+    const msg = err.response?.data?.message || err.response?.data?.description || err.message;
+    res.status(400).json({ ok: false, message: String(msg).slice(0, 200) });
+  }
+};

@@ -7,7 +7,7 @@
 
 import Order from "../models/Order.js";
 import Product from "../models/Product.js";
-import { sendOrderEvent } from "./metaCapi.js";
+import { sendOrderEvent, productValueOf } from "./metaCapi.js";
 import { sendOrderSms } from "./sms.js";
 import Coupon from "../models/Coupon.js";
 import { deductItemStock, restoreItemStock } from "./inventory.js";
@@ -32,11 +32,13 @@ const hasSent = (order, name) => (order.metaEvents || []).some((e) => e.name ===
 // Meta event পাঠিয়ে order এ log রাখে (admin panel এ দেখা যাবে কোনটা গেছে)
 export async function trackMetaEvent(orderId, name, opts = {}) {
   const order = await Order.findById(orderId).select("+meta");
-  if (!order || hasSent(order, name)) return;
+  const logName = opts.logName || name; // refund ও "Purchase" নামে যায়, তাই log এ আলাদা নাম
+  if (!order || hasSent(order, logName)) return;
 
   const result = await sendOrderEvent(order, name, {
     eventId: opts.eventId || `${name.toLowerCase()}_${order._id}`,
     customData: opts.customData,
+    value: opts.value,
   });
   if (result.skipped) return; // Meta setup না থাকলে log ও রাখবে না
 
@@ -45,7 +47,7 @@ export async function trackMetaEvent(orderId, name, opts = {}) {
     {
       $push: {
         metaEvents: {
-          name,
+          name: logName,
           eventId: opts.eventId || `${name.toLowerCase()}_${order._id}`,
           ok: result.ok,
           error: result.error,
@@ -145,6 +147,22 @@ export async function changeOrderStatus(orderId, newStatus, { source = "admin", 
   if (newStatus === "returned") {
     fireAndForget(
       trackMetaEvent(order._id, META_EVENTS.RETURNED, { customData: { previous_status: prev } })
+    );
+  }
+
+  // 💸 Confirm হওয়া order পরে cancel/return হলে Purchase এর টাকা ফেরত (negative Purchase)
+  //    Meta তে আলাদা refund event নেই, এটাই প্রচলিত উপায়। .env এ META_SEND_REFUNDS=true দিলে চালু।
+  if (
+    process.env.META_SEND_REFUNDS === "true" &&
+    CLOSED.includes(newStatus) &&
+    (order.metaEvents || []).some((e) => e.name === META_EVENTS.CONFIRMED && e.ok)
+  ) {
+    fireAndForget(
+      trackMetaEvent(order._id, META_EVENTS.CONFIRMED, {
+        logName: "PurchaseRefund",
+        eventId: `refund_${order._id}`,
+        value: -productValueOf(order),
+      })
     );
   }
 

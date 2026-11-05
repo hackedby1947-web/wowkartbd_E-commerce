@@ -5,6 +5,8 @@ import compression from "compression"
 import jwt from "jsonwebtoken"
 import { assertSecrets, adminSecret, accessSecret } from "./config/secrets.js"
 import Admin from "./models/Admin.js"
+import mongoose from "mongoose"
+import { loadSettings } from "./services/settings.js"
 import couponRoutes from "./routes/couponRoutes.js"
 import { shareProduct } from "./controllers/shareController.js"
 import rateLimit from "express-rate-limit"
@@ -30,6 +32,7 @@ import paymentRoutes from "./routes/paymentRoutes.js";
 // import paymentRoutes from "./routes/paymentRoutes.js";
 import bkashRoutes from "./routes/bkashRoutes.js";
 import bannerRoutes from "./routes/bannerRoutes.js";
+import metaEventRoutes from "./routes/metaEventRoutes.js";
 
 
   
@@ -124,6 +127,8 @@ io.on("connection", (socket) => {
 
 // database
 connectDB()
+// ⚙️ database connect হলে admin panel এর setting (Steadfast, Meta ইত্যাদি) লোড
+mongoose.connection.once("connected", () => loadSettings().catch((e) => console.error("Settings load error:", e.message)))
 
 // app.use(cors({ origin: "http://localhost:5173", credentials: true }));
 const allowedOrigins = [
@@ -215,6 +220,7 @@ app.get("/api/deliveryfee", (req, res) => {
   res.send("Ecommerce API running 🚀")
 })
 
+app.use("/api/meta", metaEventRoutes); // 📊 browser pixel event এর server কপি
 // order route
 app.use("/api/orders", orderRoutes);
 app.use("/api/coupons", couponRoutes); // 🎟️ coupon
